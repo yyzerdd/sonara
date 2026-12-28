@@ -75,7 +75,8 @@ The first run compiles for a few minutes. Later runs are quick.
 
 1. Change `version` in `package.json`, and describe what's new in
    `docs/releases/v<version>.md`.
-2. Commit, then push a matching tag, such as `v1.0.1`.
+2. Commit and push. Wait for the Check run to pass.
+3. On GitHub, open **Actions**, then **Release**, and click **Run workflow**.
 
 GitHub builds the packages and publishes them. Installed Windows copies offer the
 update within a few hours.

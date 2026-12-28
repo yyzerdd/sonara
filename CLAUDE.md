@@ -98,13 +98,13 @@ Tauri 2 (Rust shell) with React and TypeScript. Zustand for state, plain CSS.
 ## Releases and updates
 
 - `package.json` holds the version. `tauri.conf.json` reads it from there.
-- Pushing a tag like `v1.0.1` runs `.github/workflows/release.yml`, which builds,
-  signs and publishes. Notes come from `docs/releases/v1.0.1.md`.
+- The owner releases by running `.github/workflows/release.yml` from the Actions tab.
+  It builds, signs, tags and publishes the version in `package.json`. Notes come from `docs/releases/v1.0.1.md`.
 - Windows copies read `latest.json` from the newest GitHub release. The check is in
   `src/updates.ts`, the icon in `components/UpdateButton.tsx`.
 - Never change `plugins.updater.pubkey` after v1.0.0, the app's identifier, or the
   installer type. Any of these would cut off everyone who has Sonara installed.
-- `check.yml` tests a real update on Windows on every push to main. Don't tag a
+- `check.yml` tests a real update on Windows on every push to main. Don't
   release while it's failing.
 
 ## Next steps

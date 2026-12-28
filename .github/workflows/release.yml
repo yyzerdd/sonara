@@ -1,13 +1,17 @@
 name: Release
 
-# Pushing a tag such as v1.0.1 builds and publishes that version. The version in
-# package.json must match. Installed Windows copies offer it within a few hours.
+# Builds and publishes the version in package.json. Start it from the Actions tab
+# with "Run workflow", or by pushing a matching tag such as v1.0.1. Installed
+# Windows copies offer the new version within a few hours.
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
 
 permissions:
   contents: read
+
+concurrency: release
 
 jobs:
   windows:
@@ -23,9 +27,11 @@ jobs:
         shell: bash
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           version="v$(node -p 'require("./package.json").version')"
-          if [ "$version" != "$GITHUB_REF_NAME" ]; then echo "::error::package.json says $version, the tag says $GITHUB_REF_NAME"; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$version" != "$GITHUB_REF_NAME" ]; then echo "::error::package.json says $version, the tag says $GITHUB_REF_NAME"; exit 1; fi
+          if gh release view "$version" > /dev/null 2>&1; then echo "::error::$version is already released. Raise the version in package.json first."; exit 1; fi
           if [ -z "$KEY" ]; then echo "::error::The TAURI_SIGNING_PRIVATE_KEY secret is missing. Run npm run setup-updates."; exit 1; fi
           if [ -z "$(node -p 'require("./src-tauri/tauri.conf.json").plugins.updater.pubkey')" ]; then echo "::error::tauri.conf.json has no update key. Run npm run setup-updates."; exit 1; fi
       - run: npm ci
@@ -81,6 +87,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="docs/releases/$GITHUB_REF_NAME.md"
+          tag="v$(jq -r .version package.json)"
+          notes="docs/releases/$tag.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          gh release create "$GITHUB_REF_NAME" files/* --title "Sonara ${GITHUB_REF_NAME#v}" "$@"
+          gh release create "$tag" files/* --target "$GITHUB_SHA" --title "Sonara ${tag#v}" "$@"
