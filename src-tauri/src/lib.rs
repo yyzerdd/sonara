@@ -1,4 +1,5 @@
 mod audio;
+mod discord;
 mod keychain;
 mod media;
 mod network;
@@ -79,6 +80,8 @@ pub fn run() {
             audio::audio_pause,
             audio::audio_volume,
             audio::audio_stop,
+            discord::discord_available,
+            discord::discord_show,
             media::media_track,
             media::media_state,
             network::http_request,
@@ -89,6 +92,7 @@ pub fn run() {
         ])
         .setup(move |app| {
             app.manage(audio::Player::start(app.handle().clone(), streams));
+            app.manage(discord::Discord::start());
             media::start(app);
             // Some Linux desktops have no tray support. The app should still open.
             #[cfg(desktop)]

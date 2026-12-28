@@ -53,6 +53,10 @@ Tauri 2 (Rust shell) with React and TypeScript. Zustand for state, plain CSS.
 - `src/styles.css` starts with the color tokens. Use those, not new hex values.
 - `src-tauri/src/lib.rs` has the tray icon and `media.rs` the media keys. Both send
   `player-command`, handled in `src/player/systemControls.ts`.
+- `src/settings.ts` holds the switches on the Settings page, all off or safe by default.
+- `src-tauri/src/discord.rs` shows the current song on Discord, fed by
+  `src/player/discord.ts`. Off by default. Never send Discord a cover address: it
+  would show everyone where the user's server is.
 
 ## Jellyfin
 

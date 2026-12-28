@@ -3,7 +3,7 @@ import type { CollectionSummary } from "./media/types";
 
 export type Route =
   | { name: "home" }
-  | { name: "server" }
+  | { name: "settings" }
   /** The sidebar as a page of its own, on phones. */
   | { name: "library" }
   | { name: "search"; query: string }

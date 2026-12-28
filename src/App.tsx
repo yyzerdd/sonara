@@ -14,7 +14,7 @@ import { useLoad } from "./useLoad";
 import { AlbumView, ArtistView, PlaylistView } from "./views/Collection";
 import { Home } from "./views/Home";
 import { Search } from "./views/Search";
-import { Server } from "./views/Server";
+import { Settings } from "./views/Settings";
 import { Offline, SignIn, Starting } from "./views/SignIn";
 
 async function render(route: Route): Promise<ReactNode> {
@@ -23,8 +23,8 @@ async function render(route: Route): Promise<ReactNode> {
       return <Home feed={await provider.getHome()} />;
     case "library":
       return <Sidebar page />;
-    case "server":
-      return <Server />;
+    case "settings":
+      return <Settings />;
     case "album":
       return <AlbumView album={await provider.getAlbum(route.id)} />;
     case "artist":

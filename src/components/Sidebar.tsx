@@ -1,4 +1,4 @@
-import { Server, Volume2 } from "lucide-react";
+import { Settings, Volume2 } from "lucide-react";
 import { useState } from "react";
 import { collectionKey } from "../collections";
 import { count } from "../format";
@@ -78,9 +78,10 @@ export function Sidebar({ page = false }: { page?: boolean }) {
         {items.map((item) => <Row key={item.id} item={item} />)}
         {error && !narrow && <li className="note">Couldn't load your library. {error}</li>}
       </ul>
-      {!narrow && <button className="server-name" onClick={() => go({ name: "server" })}>
-          <Server size={15} />{provider.serverName}
-        </button>}
+      <button className="server-name" aria-label={`Settings, ${provider.serverName}`} title="Settings" onClick={() => go({ name: "settings" })}>
+        {!narrow && <span className="name">{provider.serverName}</span>}
+        <Settings size={17} />
+      </button>
       {!page && <div
         className="resizer" role="separator" aria-orientation="vertical" aria-label="Library width" tabIndex={0}
         aria-valuenow={width} aria-valuemin={NARROW} aria-valuemax={MAX}
