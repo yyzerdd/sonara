@@ -1,0 +1,150 @@
+//! All traffic to the media server goes through here instead of the webview.
+//! Webviews put rules on pages that call plain-http or home-network addresses,
+//! and a music server is often both.
+
+use std::{
+    net::UdpSocket,
+    time::{Duration, Instant},
+};
+
+use reqwest::{Client, Method};
+use serde::Serialize;
+use serde_json::Value;
+use tauri::{
+    http::{Request, Response},
+    State,
+};
+
+pub struct Http(pub Client);
+
+impl Http {
+    pub fn new() -> Self {
+        let client = Client::builder()
+            .user_agent(concat!("Sonara/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(10))
+            .build()
+            .expect("could not set up networking");
+        Self(client)
+    }
+}
+
+#[derive(Serialize)]
+pub struct Reply {
+    status: u16,
+    /// Where the request ended up, after any redirects.
+    url: String,
+    body: Value,
+}
+
+/// The reason a server couldn't be reached. The UI turns these into sentences.
+fn reason(error: &reqwest::Error) -> String {
+    let detail = format!("{error:?}").to_lowercase();
+    if error.is_timeout() {
+        "timeout"
+    } else if detail.contains("certificate") {
+        "certificate"
+    } else {
+        "unreachable"
+    }
+    .into()
+}
+
+#[tauri::command]
+pub async fn http_request(
+    http: State<'_, Http>,
+    method: String,
+    url: String,
+    authorization: Option<String>,
+    body: Option<Value>,
+    timeout_ms: u64,
+) -> Result<Reply, String> {
+    let method = Method::from_bytes(method.as_bytes()).map_err(|_| "unreachable")?;
+    let mut request = http
+        .0
+        .request(method, &url)
+        .timeout(Duration::from_millis(timeout_ms))
+        .header("Accept", "application/json");
+    if let Some(value) = authorization {
+        request = request.header("Authorization", value);
+    }
+    if let Some(value) = body {
+        request = request.json(&value);
+    }
+    let response = request.send().await.map_err(|e| reason(&e))?;
+    let status = response.status().as_u16();
+    let url = response.url().to_string();
+    let text = response.text().await.map_err(|e| reason(&e))?;
+    let body = serde_json::from_str(&text).unwrap_or(Value::Null);
+    Ok(Reply { status, url, body })
+}
+
+/// Serves cover://localhost/<encoded image url> to <img> tags.
+pub async fn cover(client: Client, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let empty = |status: u16| Response::builder().status(status).body(Vec::new()).unwrap();
+    let path = request.uri().path().trim_start_matches('/');
+    let Ok(url) = percent_encoding::percent_decode_str(path).decode_utf8() else {
+        return empty(400);
+    };
+    let Ok(response) = client
+        .get(url.as_ref())
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+    else {
+        return empty(502);
+    };
+    let status = response.status().as_u16();
+    let kind = response
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
+    if status != 200 || !kind.starts_with("image/") {
+        return empty(if status == 200 { 415 } else { status });
+    }
+    match response.bytes().await {
+        Ok(bytes) => Response::builder()
+            .header("Content-Type", kind)
+            .header("Cache-Control", "max-age=604800")
+            .body(bytes.to_vec())
+            .unwrap(),
+        Err(_) => empty(502),
+    }
+}
+
+/// Jellyfin servers on this network answer a broadcast on UDP port 7359.
+#[tauri::command]
+pub async fn discover_servers() -> Vec<Value> {
+    tauri::async_runtime::spawn_blocking(listen_for_servers)
+        .await
+        .unwrap_or_default()
+}
+
+fn listen_for_servers() -> Vec<Value> {
+    let mut found: Vec<Value> = Vec::new();
+    let Ok(socket) = UdpSocket::bind("0.0.0.0:0") else {
+        return found;
+    };
+    let _ = socket.set_broadcast(true);
+    let _ = socket.set_read_timeout(Some(Duration::from_millis(250)));
+    if socket
+        .send_to(b"who is JellyfinServer?", "255.255.255.255:7359")
+        .is_err()
+    {
+        return found;
+    }
+    let started = Instant::now();
+    let mut buffer = [0u8; 4096];
+    while started.elapsed() < Duration::from_millis(1500) {
+        let Ok((length, _)) = socket.recv_from(&mut buffer) else {
+            continue;
+        };
+        if let Ok(server) = serde_json::from_slice::<Value>(&buffer[..length]) {
+            if !found.iter().any(|known| known["Id"] == server["Id"]) {
+                found.push(server);
+            }
+        }
+    }
+    found
+}

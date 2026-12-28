@@ -1,0 +1,105 @@
+//! Media keys and the system's now-playing panel: SMTC on Windows, MPRIS on Linux.
+
+use std::{sync::Mutex, time::Duration};
+
+use serde::Deserialize;
+use souvlaki::{
+    MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig,
+    SeekDirection,
+};
+use tauri::{App, AppHandle, Emitter, Manager, State};
+
+#[derive(Default)]
+pub struct Media(Mutex<Option<MediaControls>>);
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Track {
+    title: String,
+    artist: String,
+    album: String,
+    cover: Option<String>,
+    duration_ms: u64,
+}
+
+pub fn start(app: &App) {
+    match connect(app) {
+        Ok(controls) => app.manage(Media(Mutex::new(Some(controls)))),
+        Err(reason) => {
+            eprintln!("Media keys unavailable: {reason}");
+            app.manage(Media::default())
+        }
+    };
+}
+
+fn connect(app: &App) -> Result<MediaControls, String> {
+    #[cfg(windows)]
+    let hwnd = {
+        let window = app.get_webview_window("main").ok_or("no window")?;
+        Some(window.hwnd().map_err(|e| e.to_string())?.0 as *mut std::ffi::c_void)
+    };
+    #[cfg(not(windows))]
+    let hwnd = None;
+    let mut controls = MediaControls::new(PlatformConfig {
+        display_name: "Sonara",
+        dbus_name: "sonara",
+        hwnd,
+    })
+    .map_err(|e| format!("{e:?}"))?;
+    let handle = app.handle().clone();
+    controls
+        .attach(move |event| respond(&handle, event))
+        .map_err(|e| format!("{e:?}"))?;
+    Ok(controls)
+}
+
+fn respond(app: &AppHandle, event: MediaControlEvent) {
+    let command = |name: &str| {
+        let _ = app.emit("player-command", name);
+    };
+    let skip = |direction, by: Duration| {
+        let ms = by.as_millis() as i64;
+        let _ = app.emit("player-skip", if direction == SeekDirection::Forward { ms } else { -ms });
+    };
+    match event {
+        MediaControlEvent::Play => command("play"),
+        MediaControlEvent::Pause | MediaControlEvent::Stop => command("pause"),
+        MediaControlEvent::Toggle => command("toggle"),
+        MediaControlEvent::Next => command("next"),
+        MediaControlEvent::Previous => command("previous"),
+        MediaControlEvent::Seek(direction) => skip(direction, Duration::from_secs(10)),
+        MediaControlEvent::SeekBy(direction, by) => skip(direction, by),
+        MediaControlEvent::SetPosition(MediaPosition(at)) => {
+            let _ = app.emit("player-seek", at.as_millis() as u64);
+        }
+        MediaControlEvent::Raise => crate::show_window(app),
+        MediaControlEvent::Quit => app.exit(0),
+        _ => {}
+    }
+}
+
+#[tauri::command]
+pub fn media_track(media: State<Media>, track: Track) {
+    if let Some(controls) = media.0.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        let _ = controls.set_metadata(MediaMetadata {
+            title: Some(&track.title),
+            artist: Some(&track.artist),
+            album: Some(&track.album),
+            cover_url: track.cover.as_deref(),
+            duration: Some(Duration::from_millis(track.duration_ms)),
+        });
+    }
+}
+
+/// `state` is "playing", "paused" or "stopped".
+#[tauri::command]
+pub fn media_state(media: State<Media>, state: &str, position_ms: u64) {
+    if let Some(controls) = media.0.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        let progress = Some(MediaPosition(Duration::from_millis(position_ms)));
+        let _ = controls.set_playback(match state {
+            "playing" => MediaPlayback::Playing { progress },
+            "paused" => MediaPlayback::Paused { progress },
+            _ => MediaPlayback::Stopped,
+        });
+    }
+}

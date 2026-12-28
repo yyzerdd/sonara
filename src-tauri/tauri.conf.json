@@ -1,0 +1,80 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sonara",
+  "version": "../package.json",
+  "identifier": "app.sonara.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Sonara",
+        "width": 1320,
+        "height": 840,
+        "minWidth": 860,
+        "minHeight": 560,
+        "decorations": false,
+        "backgroundColor": "#14121b"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: cover: http://cover.localhost; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "deb",
+      "rpm"
+    ],
+    "category": "Music",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "yyzerdd",
+    "homepage": "https://github.com/yyzerdd/sonara",
+    "shortDescription": "A music player for your own Jellyfin server",
+    "longDescription": "Sonara plays the music on your own Jellyfin server, with no gaps between songs.",
+    "createUpdaterArtifacts": false,
+    "linux": {
+      "deb": {
+        "depends": [
+          "libasound2"
+        ],
+        "section": "sound"
+      },
+      "rpm": {
+        "depends": [
+          "alsa-lib"
+        ]
+      }
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/yyzerdd/sonara/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

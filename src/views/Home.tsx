@@ -1,0 +1,29 @@
+import { Card, Tile } from "../components/Card";
+import { Contours } from "../components/Contours";
+import type { HomeFeed } from "../media/types";
+import { hash } from "../random";
+
+function greeting() {
+  const hour = new Date().getHours();
+  if (hour < 5) return "Up late";
+  if (hour < 12) return "Good morning";
+  return hour < 18 ? "Good afternoon" : "Good evening";
+}
+
+export function Home({ feed }: { feed: HomeFeed }) {
+  return (
+    <>
+      <section className="home-top">
+        <Contours seed={hash("home")} feature={330} />
+        <h1>{greeting()}</h1>
+        <div className="tiles">{feed.jumpBackIn.map((item) => <Tile key={item.id} item={item} />)}</div>
+      </section>
+      {feed.shelves.map((shelf) => (
+        <section className="shelf" key={shelf.id}>
+          <h2>{shelf.title}</h2>
+          <div className="cards one-row">{shelf.items.map((item) => <Card key={item.id} item={item} />)}</div>
+        </section>
+      ))}
+    </>
+  );
+}

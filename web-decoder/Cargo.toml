@@ -1,0 +1,22 @@
+[package]
+name = "sonara-web-decoder"
+version = "0.1.0"
+description = "The desktop app's decoder, compiled for browsers"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+audioadapter-buffers = "5"
+rubato = "5"
+symphonia = { version = "0.6.1", default-features = false, features = ["flac", "mp3", "aac", "alac", "isomp4", "ogg", "vorbis", "wav", "aiff", "pcm", "adpcm", "id3v2"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

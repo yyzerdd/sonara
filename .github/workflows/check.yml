@@ -1,0 +1,84 @@
+name: Check
+
+# Builds every package, and proves that an installed Windows copy can update itself.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build an old and a new version, signed with a throwaway key
+        shell: bash
+        run: |
+          npx tauri signer generate --ci -w throwaway.key > /dev/null
+          export TAURI_SIGNING_PRIVATE_KEY="$(cat throwaway.key)" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          node -e '
+            const fs = require("fs");
+            const updater = {
+              pubkey: fs.readFileSync("throwaway.key.pub", "utf8").trim(),
+              endpoints: ["http://localhost:8787/latest.json"],
+              dangerousInsecureTransportProtocol: true,
+            };
+            const config = (version) => JSON.stringify({ version, bundle: { createUpdaterArtifacts: true }, plugins: { updater } });
+            fs.writeFileSync("old.json", config("0.0.1"));
+            fs.writeFileSync("new.json", config("99.0.0"));
+          '
+          mkdir -p out
+          npx tauri build --bundles nsis --config old.json
+          cp src-tauri/target/release/bundle/nsis/*0.0.1*-setup.exe out/old.exe
+          npx tauri build --bundles nsis --config new.json
+          cp src-tauri/target/release/bundle/nsis/*99.0.0*-setup.exe out/new.exe
+          cp src-tauri/target/release/bundle/nsis/*99.0.0*-setup.exe.sig out/new.exe.sig
+      - name: Update the old version to the new one
+        shell: bash
+        run: |
+          npm install --no-save playwright-core
+          node tests/windows-update.mjs "$(cygpath -w "$PWD/out/old.exe")" "$(cygpath -w "$PWD/out/new.exe")"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+
+  linux:
+    # An older system, so the packages also run on older systems.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev rpm
+      - run: npm ci
+      - run: npx tauri build --bundles deb,rpm
+      - name: Install the package
+        run: |
+          sudo apt-get install -y ./src-tauri/target/release/bundle/deb/*.deb
+          test -x /usr/bin/sonara
