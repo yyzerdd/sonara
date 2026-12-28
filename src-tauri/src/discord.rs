@@ -19,7 +19,7 @@ use tauri::State;
 
 /// The app's public ID at discord.com/developers. Its name there is what people
 /// see after "Listening to". Without one, the setting stays hidden.
-const CLIENT_ID: &str = "";
+const CLIENT_ID: &str = "1587227109829517342";
 const LOGO: &str = "https://raw.githubusercontent.com/yyzerdd/sonara/main/public/icon-512.png";
 
 /// Discord ignores updates that come faster than about five in twenty seconds.
