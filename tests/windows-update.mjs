@@ -33,14 +33,11 @@ createServer((request, response) => {
 console.log("installing", oldSetup);
 execFileSync(oldSetup, ["/S"], { stdio: "inherit" });
 const app = join(process.env.LOCALAPPDATA, "Sonara", "sonara.exe");
-spawn(app, {
-  detached: true,
-  stdio: "ignore",
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222" },
-}).unref();
+spawn(app, { detached: true, stdio: "ignore" }).unref();
 
 /** Connects to the running app's page, or gives up after a while. */
 async function open(seconds) {
+  let reason;
   for (let i = 0; i < seconds; i++) {
     try {
       const browser = await chromium.connectOverCDP("http://127.0.0.1:9222", { timeout: 2000 });
@@ -49,13 +46,14 @@ async function open(seconds) {
         const version = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("plugin:app|version"));
         return { browser, page, version };
       }
+      reason = "no page";
       await browser.close();
-    } catch {
-      // Not up yet.
+    } catch (error) {
+      reason = error; // Most likely not up yet.
     }
     await sleep(1000);
   }
-  throw new Error("The app never opened.");
+  throw new Error("The app never opened.", { cause: reason });
 }
 
 const before = await open(60);

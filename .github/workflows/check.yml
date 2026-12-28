@@ -41,7 +41,10 @@ jobs:
               endpoints: ["http://localhost:8787/latest.json"],
               dangerousInsecureTransportProtocol: true,
             };
-            const config = (version) => JSON.stringify({ version, bundle: { createUpdaterArtifacts: true }, plugins: { updater } });
+            // Lets the test look inside the window.
+            const [window] = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8")).app.windows;
+            const app = { windows: [{ ...window, additionalBrowserArgs: "--remote-debugging-port=9222" }] };
+            const config = (version) => JSON.stringify({ version, app, bundle: { createUpdaterArtifacts: true }, plugins: { updater } });
             fs.writeFileSync("old.json", config("0.0.1"));
             fs.writeFileSync("new.json", config("99.0.0"));
           '
