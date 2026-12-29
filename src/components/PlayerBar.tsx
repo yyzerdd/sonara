@@ -4,6 +4,7 @@ import {
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { clock } from "../format";
+import { isMobileApp } from "../platform";
 import { useNav } from "../nav";
 import { usePlayer } from "../player/store";
 import { hash } from "../random";
@@ -83,11 +84,11 @@ export function PlayerBar({ queueOpen, onToggleQueue }: { queueOpen: boolean; on
 
       <div className="extras">
         <button className={`icon-button ${queueOpen ? "on" : ""}`} aria-label="Queue" aria-pressed={queueOpen} onClick={onToggleQueue}><ListMusic size={18} /></button>
-        <button className="icon-button" aria-label={p.muted ? "Unmute" : "Mute"} onClick={p.toggleMute}><VolumeIcon size={18} /></button>
+        {!isMobileApp && <><button className="icon-button" aria-label={p.muted ? "Unmute" : "Mute"} onClick={p.toggleMute}><VolumeIcon size={18} /></button>
         <div className="volume">
           <Slider label="Volume" value={p.muted ? 0 : p.volume} max={1} step={0.01} onInput={p.setVolume}
             valueText={`${Math.round((p.muted ? 0 : p.volume) * 100)}%`} />
-        </div>
+        </div></>}
       </div>
     </footer>
   );

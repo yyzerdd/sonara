@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Track } from "../media/types";
 import { SilentEngine, type EngineEvents, type PlaybackEngine } from "./engine";
+import { isMobileApp } from "../platform";
 import { load, save } from "../storage";
 
 export type Repeat = "off" | "all" | "one";
@@ -143,7 +144,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
   };
   engine.connect(events);
 
-  const volume = load("volume", 0.7);
+  // Phones have buttons for this.
+  const volume = isMobileApp ? 1 : load("volume", 0.7);
   engine.setVolume(volume);
 
   return {

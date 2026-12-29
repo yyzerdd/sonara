@@ -23,6 +23,21 @@ pub(crate) fn show_window(app: &tauri::AppHandle) {
     }
 }
 
+/// Lets the page fill the whole screen. iOS would otherwise lay it out as if the
+/// notch and home bar weren't there, and leave a gap. The page minds those itself.
+#[cfg(target_os = "ios")]
+fn fill_screen(app: &tauri::App) {
+    use objc2::{msg_send, runtime::AnyObject};
+    const NEVER: isize = 2;
+    let Some(window) = app.get_webview_window("main") else { return };
+    let _ = window.with_webview(|webview| unsafe {
+        let view: *mut AnyObject = webview.inner().cast();
+        let scroller: *mut AnyObject = msg_send![view, scrollView];
+        let _: () = msg_send![scroller, setContentInsetAdjustmentBehavior: NEVER];
+        let _: () = msg_send![scroller, setBounces: false];
+    });
+}
+
 /// Tray icon with playback controls. Playback state lives in the UI, so
 /// transport items are forwarded there as "player-command" events.
 #[cfg(desktop)]
@@ -111,6 +126,8 @@ pub fn run() {
             #[cfg(desktop)]
             app.manage(discord::Discord::start());
             media::start(app);
+            #[cfg(target_os = "ios")]
+            fill_screen(app);
             // Some Linux desktops have no tray support. The app should still open.
             #[cfg(desktop)]
             if let Err(error) = create_tray(app) {

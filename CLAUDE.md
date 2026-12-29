@@ -78,6 +78,17 @@ Tauri 2 (Rust shell) with React and TypeScript. Zustand for state, plain CSS.
 
 - Accounts can be barred from downloading (`EnableContentDownloading`). Respect it.
 
+## iPhone
+
+- Same app, on the `iphone` branch until it's ready. `.github/workflows/iphone.yml`
+  builds an unsigned IPA for sideloading. No Mac is needed: the Xcode project is made
+  there each time, from `tauri.ios.conf.json`, `Info.ios.plist` and `icons/ios`.
+- It then opens the app in Apple's simulator. `src/tour.ts` finds its way around and
+  `tests/iphone/server.mjs` plays the server. The pictures are in the job's log too.
+- `src/platform.ts` tells phone and desktop apart. `usePhone` is only about width.
+- No Discord, tray, updater or window buttons. Volume is the phone's own.
+- Finding servers on the home network needs a permission Apple rarely gives.
+
 ## Website
 
 - `npm run build:web` makes `dist-web`. It's hosted for anyone to use with
