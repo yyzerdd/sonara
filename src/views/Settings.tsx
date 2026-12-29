@@ -1,5 +1,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { version } from "../../package.json";
+import { RemoveButton } from "../components/DownloadButton";
+import { count, size } from "../format";
+import { removeAll, useDownloads } from "../offline/downloads";
 import { signOut, useSession } from "../server/session";
 import { change, useSettings } from "../settings";
 import { useLoad } from "../useLoad";
@@ -31,9 +34,30 @@ function Discord() {
   );
 }
 
+function Downloads() {
+  const { account, allowed, count: here, bytes, waiting, problem } = useDownloads();
+  const away = useSession((s) => s.away);
+  if (!account) return null;
+  return (
+    <section>
+      <h2>Downloads</h2>
+      {here > 0 && <p className="note strong">{count(here, "song")} on this computer, {size(bytes)}</p>}
+      {waiting > 0 && allowed && <p className="note">{count(waiting, "song")} left to download{away ? ", once your server is back" : ""}.</p>}
+      <p className="note">
+        {allowed
+          ? "Downloaded music plays without a connection. Use the Download button on an album or playlist, or right-click a song. Downloaded playlists stay up to date by themselves."
+          : "This account isn't allowed to download from this server. Whoever runs the server can change that in Jellyfin's user settings."}
+      </p>
+      {problem && <p className="warning">{problem}</p>}
+      {here + waiting > 0 && <RemoveButton className="quiet" label="Remove all downloads" ask="Remove them all? Click again" onRemove={removeAll} />}
+    </section>
+  );
+}
+
 function Account() {
   const server = useSession((s) => s.server);
   const kept = useSession((s) => s.kept);
+  const downloads = useDownloads((s) => s.count);
 
   if (!server) {
     return (
@@ -64,6 +88,7 @@ function Account() {
           Your sign-in is stored only in this browser. On a shared computer, sign out when you're done.
         </p>
       )}
+      {downloads > 0 && <p className="note">Signing out leaves your downloads on this computer for when you sign in again. To free the space, remove them first.</p>}
       <button className="quiet" onClick={() => void signOut()}>Sign out</button>
     </section>
   );
@@ -73,6 +98,7 @@ export function Settings() {
   return (
     <div className="page settings">
       <h1>Settings</h1>
+      <Downloads />
       <Discord />
       <Account />
       <p className="version">Sonara {version}</p>

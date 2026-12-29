@@ -38,6 +38,10 @@ export interface MediaProvider {
   /** Finds the server again after a stream broke off. Rejects if it's gone. */
   reconnect(): Promise<void>;
   report(report: PlayReport): Promise<void>;
+  /** Adds a play from earlier to the history. `at` is an ISO date. */
+  addPlay(trackId: string, at: string): Promise<void>;
+  /** Whether this account may keep copies of songs. */
+  canDownload(): Promise<boolean>;
 }
 
 /** The connected server. Swapped by server/session.ts, which then redraws the app. */

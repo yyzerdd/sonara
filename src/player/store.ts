@@ -46,6 +46,8 @@ interface PlayerState {
   toggleMute(): void;
   toggleShuffle(): void;
   cycleRepeat(): void;
+  /** Chooses the next song again, after what can be played has changed. */
+  refresh(): void;
   /** Stops and empties everything, for when the server changes. */
   reset(): void;
 }
@@ -76,16 +78,24 @@ function shuffled(tracks: Track[]): Track[] {
   return list;
 }
 
+/** Without a connection, only downloaded songs can play. Others are passed over. */
+let playable: (track: Track) => boolean = () => true;
+
+export function setPlayable(test: (track: Track) => boolean) {
+  playable = test;
+}
+
+export const isPlayable = (track: Track) => playable(track);
+
 type Place = Pick<PlayerState, "current" | "queued" | "index">;
 
 /** What plays after the current track, or null at the end. */
 function following(s: PlayerState): Place | null {
-  if (s.queued.length) return { current: s.queued[0], queued: s.queued.slice(1), index: s.index };
-  if (s.index + 1 < s.order.length) {
-    return { current: s.order[s.index + 1], queued: [], index: s.index + 1 };
-  }
-  if (s.repeat === "all" && s.order.length) return { current: s.order[0], queued: [], index: 0 };
-  return null;
+  const added = s.queued.findIndex(playable);
+  if (added >= 0) return { current: s.queued[added], queued: s.queued.slice(added + 1), index: s.index };
+  let index = s.order.findIndex((track, i) => i > s.index && playable(track));
+  if (index < 0 && s.repeat === "all") index = s.order.findIndex(playable);
+  return index < 0 ? null : { current: s.order[index], queued: s.queued, index };
 }
 
 export const usePlayer = create<PlayerState>((set, get) => {
@@ -186,8 +196,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
     previous() {
       const { positionMs, index, order, current } = get();
       if (!current) return;
-      if (positionMs > 3000 || index === 0) get().seek(0);
-      else start({ index: index - 1, current: order[index - 1] });
+      let before = index - 1;
+      while (before >= 0 && !playable(order[before])) before--;
+      if (positionMs > 3000 || before < 0) get().seek(0);
+      else start({ index: before, current: order[before] });
     },
 
     seek(positionMs) {
@@ -252,6 +264,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const steps: Repeat[] = ["off", "all", "one"];
       set((s) => ({ repeat: steps[(steps.indexOf(s.repeat) + 1) % 3] }));
       prepare();
+    },
+
+    refresh() {
+      if (get().current) prepare();
     },
 
     reset() {

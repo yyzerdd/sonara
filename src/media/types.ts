@@ -6,7 +6,9 @@ export type Artwork =
   /** Drawn locally from a seed. Used by demo data and items with no cover. */
   | { kind: "generated"; seed: number }
   /** The thumbs up on Liked songs. */
-  | { kind: "liked" };
+  | { kind: "liked" }
+  /** The arrow on Downloads. */
+  | { kind: "downloads" };
 
 export interface Track {
   id: string;
@@ -52,6 +54,9 @@ export interface PlaylistSummary {
 
 /** The playlist of liked songs. Every provider gives it this id. */
 export const LIKED_ID = "liked-songs";
+
+/** The playlist of everything on this computer. Made by offline/provider.ts. */
+export const DOWNLOADS_ID = "downloads";
 
 export type CollectionSummary = AlbumSummary | ArtistSummary | PlaylistSummary;
 

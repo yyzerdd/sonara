@@ -1,12 +1,16 @@
 import { X } from "lucide-react";
 import type { Track } from "../media/types";
-import { usePlayer } from "../player/store";
+import { isPlayable, usePlayer } from "../player/store";
+import { useSession } from "../server/session";
 import { Cover } from "./Cover";
 
 function Item({ track, onPlay, onRemove }: { track: Track; onPlay?(): void; onRemove?(): void }) {
+  // Without a connection, only downloaded songs can play.
+  useSession((s) => s.away);
+  const can = !onPlay || isPlayable(track);
   return (
-    <li className="queue-item">
-      <button className="queue-main" onClick={onPlay} disabled={!onPlay} aria-label={`Play ${track.title}`}>
+    <li className={`queue-item ${can ? "" : "unavailable"}`} title={can ? undefined : "Not downloaded"}>
+      <button className="queue-main" onClick={onPlay} disabled={!onPlay || !can} aria-label={`Play ${track.title}`}>
         <Cover artwork={track.artwork} />
         <span className="library-text">
           <span className="name">{track.title}</span>

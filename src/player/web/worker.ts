@@ -48,6 +48,8 @@ let played = 0;
 let heard: number | null = null;
 let filling = true;
 let ended = false;
+/** The song that broke, if that's why it ended. */
+let broken: number | null = null;
 /** Set while the speaker decides whether a song can still be taken back. */
 let undecided: (() => void) | null = null;
 
@@ -69,6 +71,7 @@ function mark(voice: Voice, after: number) {
 function finish(id: number, reason?: Reason) {
   if (ended) return;
   ended = true;
+  broken = reason ? id : null;
   say({ type: "end", id, reason });
 }
 
@@ -169,7 +172,9 @@ function setNext(after: number, song: SongRequest | null) {
     if (current?.song.id !== after) return;
     release(next?.voice);
     next = song && { song, voice: null };
-    if (ended) say({ type: "carryOn" });
+    // If the current song broke, that still has to be heard. See carry_on in output.rs.
+    if (!ended || broken === after) return;
+    say({ type: "carryOn" });
     ended = false;
   };
   if (previous?.song.id !== after) return choose();

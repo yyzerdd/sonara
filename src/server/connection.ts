@@ -34,11 +34,17 @@ export class Connection {
     public home: string | undefined,
     private readonly probe: Probe,
     private readonly onLocated: (address: string, info: ServerInfo) => void,
+    private readonly onLost: () => void,
   ) {}
 
   /** Finds the best address right now. */
   locate(): Promise<string> {
-    this.looking ??= this.look().finally(() => (this.looking = null));
+    this.looking ??= this.look()
+      .catch((error: unknown) => {
+        this.onLost();
+        throw error;
+      })
+      .finally(() => (this.looking = null));
     return this.looking;
   }
 

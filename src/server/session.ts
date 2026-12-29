@@ -2,14 +2,17 @@ import { create } from "zustand";
 import { DemoProvider } from "../media/demo";
 import { probe, signIn as jellyfinSignIn, tooOld } from "../media/jellyfin/api";
 import { JellyfinProvider } from "../media/jellyfin/provider";
-import { setProvider } from "../media/provider";
+import { provider, setProvider } from "../media/provider";
 import { useLikes } from "../likes";
+import { LIKED_ID } from "../media/types";
 import { useNav } from "../nav";
 import { nativeBackend } from "../player/native";
 import { StreamingEngine } from "../player/streaming";
 import { webBackend } from "../player/web/backend";
 import { startMediaSession } from "../player/web/mediaSession";
-import { setEngine, silent, usePlayer } from "../player/store";
+import { setEngine, setPlayable, silent, usePlayer } from "../player/store";
+import { catchUp, closeDownloads, keepsLiked, openDownloads, refresh, refreshAll, setAllowed, isDownloaded, startFetching, stopFetching, useDownloads } from "../offline/downloads";
+import { offlineProvider, withDownloads } from "../offline/provider";
 import { load, save } from "../storage";
 import { candidates, isPrivate } from "./address";
 import { Connection, type ServerInfo } from "./connection";
@@ -35,6 +38,10 @@ interface SessionState {
   server: SavedServer | null;
   /** The address in use. Covers are redrawn when it changes. */
   address: string | null;
+  /** The server is out of reach, and the app shows what's downloaded. */
+  away: boolean;
+  /** Goes up each time the server is found, so covers that failed are tried again. */
+  visits: number;
   /** Something to say on the sign-in or offline screen. */
   notice: string | null;
   /** False when the keychain refused, so the sign-in ends with this run. */
@@ -42,7 +49,7 @@ interface SessionState {
 }
 
 export const useSession = create<SessionState>(() => ({
-  status: "starting", server: null, address: null, notice: null, kept: true,
+  status: "starting", server: null, address: null, away: false, visits: 0, notice: null, kept: true,
 }));
 
 let connection: Connection | null = null;
@@ -72,7 +79,8 @@ function forget(notice: string | null) {
   current = null;
   remember(null);
   clearApp();
-  useSession.setState({ status: "signedOut", address: null, notice });
+  closeDownloads();
+  useSession.setState({ status: "signedOut", address: null, away: false, notice });
 }
 
 function startEngine(): StreamingEngine {
@@ -81,9 +89,15 @@ function startEngine(): StreamingEngine {
   return new StreamingEngine(webBackend());
 }
 
+/** How long to look for the server at the start, when there are downloads to show instead. */
+const PATIENCE = 4000;
+
 async function open(server: SavedServer, token: string) {
   const mine = ++attempt;
-  connection = new Connection(
+  connection = null;
+  await openDownloads(account(server));
+  if (mine !== attempt) return;
+  const found = new Connection(
     server.id, server.mainAddress, server.homeAddress, probe,
     (address, { name, version }) => {
       if (mine !== attempt) return;
@@ -91,17 +105,66 @@ async function open(server: SavedServer, token: string) {
       // The server may have been upgraded or renamed since last time.
       const saved = useSession.getState().server;
       if (saved && (saved.version !== version || saved.name !== name)) remember({ ...saved, name, version });
+      const { status, away } = useSession.getState();
+      if (status !== "ready" || away) arrive(server);
     },
+    () => mine === attempt && useSession.getState().status === "ready" && !useSession.getState().away && leave(),
   );
-  await connection.locate();
-  if (mine !== attempt) return;
-  current = new JellyfinProvider(server.name, connection, server.userId, token, () => {
+  connection = found;
+  current = new JellyfinProvider(server.name, found, server.userId, token, () => {
     if (mine === attempt) forget("Your sign-in has expired. Sign in again to continue.");
   });
-  setProvider(current);
   setEngine((engine ??= startEngine()));
-  useSession.setState({ status: "ready", server: useSession.getState().server ?? server, notice: null });
+  const located = found.locate();
+  if (!hasDownloads()) return void (await located);
+  // It goes on looking after this, and switches over when it finds it.
+  const late = new Promise<false>((resolve) => setTimeout(() => resolve(false), PATIENCE));
+  const answered = await Promise.race([located.then(() => true, () => false), late]);
+  if (!answered && mine === attempt && useSession.getState().status !== "ready") leave();
 }
+
+const hasDownloads = () => useDownloads.getState().count > 0;
+
+/** The server answered: at the start, or after a time without it. */
+function arrive(server: SavedServer) {
+  const mine = attempt;
+  setProvider(withDownloads(current!));
+  setPlayable(() => true);
+  useSession.setState((s) => ({ status: "ready", away: false, visits: s.visits + 1, server: s.server ?? server, notice: null }));
+  usePlayer.getState().refresh();
+  void (async () => {
+    if (!isTauri()) return;
+    // First what happened here, or the server's older answer would undo it.
+    if (await catchUp()) useLikes.setState((s) => ({ saved: s.saved + 1 }));
+    const allowed = await provider.canDownload().catch(() => null);
+    if (mine !== attempt || useSession.getState().away) return;
+    if (allowed !== null) setAllowed(allowed);
+    if (!useDownloads.getState().allowed) return;
+    startFetching();
+    await refreshAll();
+  })();
+}
+
+/** The server is out of reach. Carry on with what's here, if there is anything. */
+function leave() {
+  if (!hasDownloads() || !current) return;
+  stopFetching();
+  setProvider(offlineProvider(useSession.getState().server?.name ?? current.serverName));
+  setPlayable((track) => isDownloaded(track.id));
+  useSession.setState({ status: "ready", away: true, notice: null });
+  usePlayer.getState().refresh();
+}
+
+// Removing downloads while away changes what can play next.
+useDownloads.subscribe((now, before) => {
+  if (now.files !== before.files && useSession.getState().away) usePlayer.getState().refresh();
+});
+
+// Liking a song adds it to Liked songs, so if that's downloaded, it comes along.
+useLikes.subscribe((now, before) => {
+  if (now.saved === before.saved || !keepsLiked() || useSession.getState().away) return;
+  void provider.getPlaylist(LIKED_ID).then(refresh).catch(() => {});
+});
 
 /** Picks up where the last run left off. */
 export async function resume() {
@@ -188,9 +251,11 @@ export async function signOut() {
 export function openDemo() {
   attempt++;
   clearApp();
+  closeDownloads();
+  setPlayable(() => true);
   setProvider(new DemoProvider());
   setEngine(silent);
-  useSession.setState({ status: "ready", server: null, address: null, notice: null });
+  useSession.setState({ status: "ready", server: null, address: null, away: false, notice: null });
 }
 
 /**
@@ -217,10 +282,18 @@ export function watchNetwork(): () => void {
     void connection?.locate().then(learnHome).catch(() => {});
   };
   const onFocus = () => Date.now() - last > 60_000 && look();
+  // While it's away, keep trying. Nobody should have to press a button for this.
+  const timer = setInterval(() => {
+    const { status, away } = useSession.getState();
+    if (away || status === "offline") look();
+  }, 10_000);
   window.addEventListener("online", look);
+  window.addEventListener("offline", look);
   window.addEventListener("focus", onFocus);
   return () => {
+    clearInterval(timer);
     window.removeEventListener("online", look);
+    window.removeEventListener("offline", look);
     window.removeEventListener("focus", onFocus);
   };
 }

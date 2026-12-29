@@ -168,6 +168,12 @@ export class DemoProvider implements MediaProvider {
 
   async report() {}
 
+  async addPlay() {}
+
+  async canDownload() {
+    return false;
+  }
+
   async setLiked(trackId: string, liked: boolean): Promise<void> {
     found(allTracks.find((t) => t.id === trackId), "song").liked = liked;
   }

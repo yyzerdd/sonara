@@ -6,7 +6,8 @@ import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { useLikes } from "./likes";
 import { provider } from "./media/provider";
-import { LIKED_ID } from "./media/types";
+import { DOWNLOADS_ID, LIKED_ID } from "./media/types";
+import { refresh, useDownloads } from "./offline/downloads";
 import { useNav, type Route } from "./nav";
 import { usePlayer } from "./player/store";
 import { resume, useSession, watchNetwork } from "./server/session";
@@ -25,12 +26,18 @@ async function render(route: Route): Promise<ReactNode> {
       return <Sidebar page />;
     case "settings":
       return <Settings />;
-    case "album":
-      return <AlbumView album={await provider.getAlbum(route.id)} />;
+    case "album": {
+      const album = await provider.getAlbum(route.id);
+      if (!useSession.getState().away) refresh(album);
+      return <AlbumView album={album} />;
+    }
     case "artist":
       return <ArtistView artist={await provider.getArtist(route.id)} />;
-    case "playlist":
-      return <PlaylistView playlist={await provider.getPlaylist(route.id)} />;
+    case "playlist": {
+      const playlist = await provider.getPlaylist(route.id);
+      if (!useSession.getState().away) refresh(playlist);
+      return <PlaylistView playlist={playlist} />;
+    }
     case "search": {
       const [results, library] = await Promise.all([provider.search(route.query), provider.getLibrary()]);
       return <Search query={route.query} results={results} albums={library.albums} />;
@@ -41,11 +48,14 @@ async function render(route: Route): Promise<ReactNode> {
 function Main() {
   const route = useNav((s) => s.route);
   const [tries, setTries] = useState(0);
-  const typing = route.name === "search" && route.query !== "";
+  const searching = route.name === "search" && route.query !== "";
   // Liked songs and Home both show what's liked, so they follow changes to it.
   const showsLikes = route.name === "home" || (route.name === "playlist" && route.id === LIKED_ID);
   const saved = useLikes((s) => (showsLikes ? s.saved : 0));
-  const { data, error } = useLoad(`${JSON.stringify(route)} ${tries} ${saved}`, () => render(route), typing ? 200 : 0);
+  const away = useSession((s) => s.away);
+  // Downloads fills up as songs arrive.
+  const here = useDownloads((s) => (away || (route.name === "playlist" && route.id === DOWNLOADS_ID) ? s.count : 0));
+  const { data, error } = useLoad(`${JSON.stringify(route)} ${tries} ${saved} ${away} ${here}`, () => render(route), searching ? 200 : 0);
   // A new page starts at the top, but typing in search doesn't rebuild the scroller.
   const page = route.name === "search" ? "search" : JSON.stringify(route);
   return (
@@ -59,17 +69,34 @@ function Main() {
   );
 }
 
-/** Space plays and pauses, unless the key belongs to whatever has focus. */
+/** Whether a space would be typed. An empty search has no use for one. */
+const typing = (target: EventTarget | null) =>
+  (target instanceof HTMLInputElement && target.type !== "range" && target.value !== "") || target instanceof HTMLTextAreaElement;
+
+/**
+ * Space always plays and pauses. Without this it would press whichever button
+ * was used last, such as Next or Minimize. Enter still presses buttons.
+ */
 function useKeyboard() {
   useEffect(() => {
+    // Buttons act when the key comes up, so both halves are taken. First in
+    // line, before anything on the page sees them.
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
-      if (e.code !== "Space" || el.closest("button, input:not([type=range]), textarea")) return;
+      if (e.code !== "Space" || e.ctrlKey || e.altKey || e.metaKey || typing(e.target)) return;
       e.preventDefault();
-      usePlayer.getState().toggle();
+      e.stopPropagation();
+      if (e.type === "keydown" && !e.repeat) usePlayer.getState().toggle();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Coming back from another window, space should play and not type.
+    const onLeave = () => document.activeElement instanceof HTMLInputElement && document.activeElement.blur();
+    window.addEventListener("blur", onLeave);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onKey, true);
+    return () => {
+      window.removeEventListener("blur", onLeave);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onKey, true);
+    };
   }, []);
 }
 
@@ -80,7 +107,6 @@ function Shell() {
   // On a phone the queue covers the page, so going somewhere closes it.
   useEffect(() => { if (phone) setQueueOpen(false); }, [route, phone]);
   useKeyboard();
-  useEffect(watchNetwork, []);
   return (
     <div className="app">
       <TitleBar />
@@ -100,6 +126,7 @@ export function App() {
   // A different account means different data, so nothing on screen carries over.
   const account = useSession((s) => (s.server ? `${s.server.id} ${s.server.userId}` : "demo"));
   useEffect(() => void resume(), []);
+  useEffect(watchNetwork, []);
   if (status === "ready") return <Shell key={account} />;
   return (
     <div className="app app-gate">

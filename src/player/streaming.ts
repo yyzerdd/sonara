@@ -1,4 +1,5 @@
 import { provider } from "../media/provider";
+import { isDownloaded, localFile, lostFile } from "../offline/downloads";
 import type { Track } from "../media/types";
 import type { EngineEvents, PlaybackEngine } from "./engine";
 
@@ -6,6 +7,8 @@ import type { EngineEvents, PlaybackEngine } from "./engine";
 interface Playing {
   id: number;
   track: Track;
+  /** Played from this computer rather than the server. */
+  local?: boolean;
 }
 
 export interface SongRequest {
@@ -14,6 +17,8 @@ export interface SongRequest {
   urlFrom: string;
   authorization: string;
   durationMs: number;
+  /** A downloaded copy, used instead of the address. */
+  file: string | null;
 }
 
 export type Command =
@@ -116,9 +121,12 @@ export class StreamingEngine implements PlaybackEngine {
     this.backend.send({ name: "audio_stop" });
   }
 
-  private song({ id, track }: Playing): SongRequest {
+  private song(playing: Playing): SongRequest {
+    const { id, track } = playing;
+    const file = localFile(track.id);
+    playing.local = file !== null;
     const stream = provider.stream(track) ?? { url: "", urlFrom: "", authorization: "" };
-    return { id, durationMs: track.durationMs, ...stream };
+    return { id, durationMs: track.durationMs, file, ...stream };
   }
 
   private begin(track: Track, atMs: number, sameListen = false) {
@@ -183,6 +191,18 @@ export class StreamingEngine implements PlaybackEngine {
     const broken = this.current;
     if (!broken) return;
     const { title } = broken.track;
+    const restart = () => {
+      const following = this.next?.track ?? null;
+      this.begin(broken.track, this.position, true);
+      this.prepareNext(following);
+    };
+    if (broken.local && reason === "gone") {
+      // The file was deleted. The server still has the song, if it's in reach.
+      lostFile(broken.track.id);
+      return restart();
+    }
+    // Downloaded since it began to play, so the connection doesn't matter.
+    if (!broken.local && reason === "network" && isDownloaded(broken.track.id)) return restart();
     if (reason === "device") {
       return this.fail("No sound output found. Connect speakers or headphones, then press play.", false);
     }
@@ -197,16 +217,16 @@ export class StreamingEngine implements PlaybackEngine {
       try {
         await provider.reconnect();
         if (this.current !== broken) return;
-        const following = this.next?.track ?? null;
-        this.begin(broken.track, this.position, true);
-        this.prepareNext(following);
-        return;
+        return restart();
       } catch {
         // Falls through to telling the user.
       }
     }
     if (this.current !== broken) return;
     this.rescuedAt = null;
+    if (this.next && isDownloaded(this.next.track.id)) {
+      return this.fail(`“${title}” isn't downloaded, and your server can't be reached. Playing what is.`, true);
+    }
     this.fail("Lost the connection to your server. Press play to try again.", false);
     // Loaded again but paused, so that pressing play is all it takes.
     const following = this.next?.track ?? null;

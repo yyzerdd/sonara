@@ -4,7 +4,10 @@ import { clock } from "../format";
 import type { Track } from "../media/types";
 import { useNav } from "../nav";
 import { usePlayer, type Source } from "../player/store";
+import { downloadSong, keptWith, removeSong, useDownloads } from "../offline/downloads";
+import { useSession } from "../server/session";
 import { Cover } from "./Cover";
+import { DownloadMark } from "./DownloadButton";
 import { LikeButton } from "./LikeButton";
 
 interface Props {
@@ -39,15 +42,22 @@ function TrackMenu({ menu, onClose }: { menu: MenuState; onClose(): void }) {
     };
   }, []);
 
+  const { allowed, singles, songs } = useDownloads.getState();
+  const together = keptWith(track.id);
+  const alone = singles.includes(track.id);
   const actions: [string, () => void, boolean?][] = [
     ["Play next", () => queueNext(track)],
     ["Add to queue", () => queueLast(track)],
+    ["Download", () => downloadSong(track), !allowed || track.id in songs || useSession.getState().away],
+    ["Remove download", () => removeSong(track.id), !alone || together !== null],
+    // It stays for as long as that does, so that's where to remove it.
+    [`Downloaded with “${together?.title}”`, () => together && go({ name: together.type, id: together.id }), !together],
     ["Go to album", () => go({ name: "album", id: track.albumId }), !track.albumId],
     ["Go to artist", () => go({ name: "artist", id: track.artistId }), !track.artistId],
   ];
   return (
     <div ref={box} className="menu" role="menu"
-      style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 200)), top: Math.min(menu.y, window.innerHeight - 170) }}
+      style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 240)), top: Math.min(menu.y, window.innerHeight - 210) }}
       onKeyDown={(e) => {
         const items = [...box.current!.querySelectorAll("button")];
         const at = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -129,7 +139,10 @@ export function TrackTable({ tracks, source, album = false }: Props) {
                     {!album && <Cover artwork={track.artwork} />}
                     <div className="library-text">
                       <span className="name">{track.title}</span>
-                      <button className="link sub" disabled={!track.artistId} onClick={() => go({ name: "artist", id: track.artistId })}>{track.artistName}</button>
+                      <span className="track-sub">
+                        <DownloadMark id={track.id} />
+                        <button className="link sub" disabled={!track.artistId} onClick={() => go({ name: "artist", id: track.artistId })}>{track.artistName}</button>
+                      </span>
                     </div>
                   </div>
                 </td>

@@ -297,6 +297,16 @@ export class JellyfinProvider implements MediaProvider {
     await this.call("POST", path, {}, event === "stop" ? common : { ...common, IsPaused: paused, CanSeek: true, PlayMethod: "DirectPlay" });
   }
 
+  async addPlay(trackId: string, at: string): Promise<void> {
+    await this.call("POST", `/UserPlayedItems/${trackId}`, { datePlayed: at });
+  }
+
+  async canDownload(): Promise<boolean> {
+    // The server's owner can turn this off for an account.
+    const me = (await this.call("GET", "/Users/Me")) as { Policy?: { EnableContentDownloading?: boolean } } | null;
+    return me?.Policy?.EnableContentDownloading ?? true;
+  }
+
   async signOut(): Promise<void> {
     await this.connection.request("/Sessions/Logout", {
       method: "POST", authorization: authorization(this.token), timeoutMs: 5000,

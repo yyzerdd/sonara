@@ -1,19 +1,20 @@
 import type { CSSProperties, ReactNode } from "react";
 import { collectionKey } from "../collections";
 import { Card, PlayButton } from "../components/Card";
+import { DownloadButton } from "../components/DownloadButton";
 import { Contours } from "../components/Contours";
 import { Cover, coverColor } from "../components/Cover";
 import { TrackTable } from "../components/TrackTable";
 import { count, runtime } from "../format";
 import { useLikes } from "../likes";
-import { LIKED_ID } from "../media/types";
+import { DOWNLOADS_ID, LIKED_ID } from "../media/types";
 import type { Album, Artist, CollectionSummary, Playlist, Track } from "../media/types";
 import { useNav } from "../nav";
 import { hash } from "../random";
 
 const total = (tracks: Track[]) => runtime(tracks.reduce((sum, t) => sum + t.durationMs, 0));
 
-function Header({ item, children }: { item: CollectionSummary; children: ReactNode }) {
+function Header({ item, children, actions }: { item: CollectionSummary; children: ReactNode; actions?: ReactNode }) {
   return (
     <header className="hero" style={{ "--tint": coverColor(item.artwork) } as CSSProperties}>
       {/* Same seed as the player bar, so an album keeps its terrain everywhere. */}
@@ -22,7 +23,7 @@ function Header({ item, children }: { item: CollectionSummary; children: ReactNo
       <div className="hero-text">
         <h1 className={item.title.length > 18 ? "long" : ""}>{item.title}</h1>
         <div className="facts">{children}</div>
-        <PlayButton item={item} className="hero-play" />
+        <div className="hero-actions"><PlayButton item={item} className="hero-play" />{actions}</div>
       </div>
     </header>
   );
@@ -32,7 +33,7 @@ export function AlbumView({ album }: { album: Album }) {
   const go = useNav((s) => s.go);
   return (
     <>
-      <Header item={album}>
+      <Header item={album} actions={<DownloadButton item={album} />}>
         <button className="link strong" disabled={!album.artistId} onClick={() => go({ name: "artist", id: album.artistId })}>{album.artistName}</button>
         {album.year > 0 && <span>{album.year}</span>}
         <span>{count(album.tracks.length, "song")}, {total(album.tracks)}</span>
@@ -48,7 +49,7 @@ export function PlaylistView({ playlist }: { playlist: Playlist }) {
   const tracks = playlist.id === LIKED_ID ? playlist.tracks.filter((t) => changed[t.id] ?? t.liked) : playlist.tracks;
   return (
     <>
-      <Header item={playlist}>
+      <Header item={playlist} actions={<DownloadButton item={playlist} />}>
         {playlist.description && <span className="strong">{playlist.description}</span>}
         <span>{count(tracks.length, "song")}, {total(tracks)}</span>
       </Header>
@@ -56,7 +57,7 @@ export function PlaylistView({ playlist }: { playlist: Playlist }) {
         {tracks.length ? (
           <TrackTable tracks={tracks} source={{ key: collectionKey(playlist), title: playlist.title }} />
         ) : (
-          <p className="note">{playlist.id === LIKED_ID ? "Like a song and it shows up here." : "No songs here yet."}</p>
+          <p className="note">{playlist.id === LIKED_ID ? "Like a song and it shows up here." : playlist.id === DOWNLOADS_ID ? "Nothing downloaded yet. Open an album or playlist and choose Download, or right-click a song." : "No songs here yet."}</p>
         )}
       </div>
     </>

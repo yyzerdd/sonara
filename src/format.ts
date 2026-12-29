@@ -12,3 +12,9 @@ export function runtime(ms: number): string {
 }
 
 export const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+export function size(bytes: number): string {
+  const mb = bytes / 1e6;
+  if (mb < 1000) return `${Math.max(1, Math.round(mb))} MB`;
+  return `${(mb / 1000).toFixed(mb < 100_000 ? 1 : 0)} GB`;
+}

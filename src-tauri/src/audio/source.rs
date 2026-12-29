@@ -4,11 +4,14 @@
 //! that hasn't arrived, the download jumps there with a Range request.
 
 use std::{
+    fs,
     io::{self, Read, Seek, SeekFrom},
+    path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Condvar, Mutex, MutexGuard,
     },
+    thread,
     time::Duration,
 };
 
@@ -112,6 +115,33 @@ impl Source {
         });
         tauri::async_runtime::spawn(download(client, url, authorization, shared.clone()));
         Arc::new(Self { shared, offset_ms })
+    }
+
+    /// A song kept on this computer.
+    pub fn file(path: Option<PathBuf>) -> Arc<Self> {
+        let shared = Arc::new(Shared {
+            state: Mutex::default(),
+            changed: Condvar::new(),
+        });
+        let filled = shared.clone();
+        thread::spawn(move || {
+            let data = path.and_then(|path| fs::read(path).ok()).filter(|data| !data.is_empty());
+            let mut state = filled.lock();
+            if let Some(data) = data {
+                let length = data.len() as u64;
+                state.data = data;
+                state.have = vec![(0, length)];
+                state.length = Some(length);
+                state.ranges = true;
+                state.started = true;
+                state.complete = true;
+            } else {
+                state.failed = Some(Fail::Gone);
+            }
+            drop(state);
+            filled.changed.notify_all();
+        });
+        Arc::new(Self { shared, offset_ms: 0 })
     }
 
     pub fn complete(&self) -> bool {

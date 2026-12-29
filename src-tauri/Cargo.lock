@@ -3962,7 +3962,7 @@ dependencies = [
 
 [[package]]
 name = "sonara"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "audioadapter-buffers",
  "cpal",

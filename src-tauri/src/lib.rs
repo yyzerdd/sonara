@@ -3,6 +3,7 @@ mod discord;
 mod keychain;
 mod media;
 mod network;
+mod offline;
 
 #[cfg(desktop)]
 use tauri::{
@@ -61,15 +62,17 @@ pub fn run() {
     let builder = tauri::Builder::default()
         // First, so a second copy hands over before it does anything else.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
-        .plugin(tauri_plugin_window_state::Builder::default().build());
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(offline::plugin());
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     builder
         .manage(http)
-        .register_asynchronous_uri_scheme_protocol("cover", move |_, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("cover", move |context, request, responder| {
             let client = covers.clone();
+            let folder = context.app_handle().state::<offline::Offline>().folder.clone();
             tauri::async_runtime::spawn(async move {
-                responder.respond(network::cover(client, request).await);
+                responder.respond(network::cover(client, folder, request).await);
             });
         })
         .invoke_handler(tauri::generate_handler![
@@ -86,12 +89,19 @@ pub fn run() {
             media::media_state,
             network::http_request,
             network::discover_servers,
+            offline::offline_files,
+            offline::offline_read,
+            offline::offline_write,
+            offline::offline_delete,
+            offline::offline_fetch,
+            offline::offline_cancel,
             keychain::token_save,
             keychain::token_load,
             keychain::token_delete,
         ])
         .setup(move |app| {
-            app.manage(audio::Player::start(app.handle().clone(), streams));
+            let folder = app.state::<offline::Offline>().folder.clone();
+            app.manage(audio::Player::start(app.handle().clone(), streams, folder));
             app.manage(discord::Discord::start());
             media::start(app);
             // Some Linux desktops have no tray support. The app should still open.

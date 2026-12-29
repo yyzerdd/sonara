@@ -82,6 +82,18 @@ function Liked() {
   );
 }
 
+/** An arrow onto a line, the same one as on the download buttons. */
+function Downloaded() {
+  return (
+    <>
+      <rect width="100" height="100" fill="#241b45" />
+      <g transform="translate(20 20) scale(2.5)" fill="none" stroke="#a489ff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 17V3M6 11l6 6 6-6M19 21H5" />
+      </g>
+    </>
+  );
+}
+
 /** Lightens a color that would vanish against the dark background. */
 function lift(hex: string): string {
   const parts = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -93,7 +105,7 @@ function lift(hex: string): string {
 /** The main color of a cover, used to tint page headers. */
 export function coverColor(artwork: Artwork): string {
   if (artwork.kind === "remote") return artwork.color ? lift(artwork.color) : "#a489ff";
-  if (artwork.kind === "liked") return "#a489ff";
+  if (artwork.kind === "liked" || artwork.kind === "downloads") return "#a489ff";
   return PALETTES[Math.floor(random(artwork.seed)() * PALETTES.length)][1];
 }
 
@@ -105,21 +117,23 @@ interface Props {
 }
 
 export const Cover = memo(function Cover({ artwork, round = false, size = 96 }: Props) {
-  // Redraws when the connection moves between the home and outside address.
-  useSession((s) => s.address);
+  // Redraws when the connection moves between addresses, goes away or comes back.
+  const via = useSession((s) => `${s.address} ${s.away} ${s.visits}`);
   const url = provider.artworkUrl(artwork, size);
   const [failed, setFailed] = useState<string | null>(null);
   const className = round ? "cover cover-round" : "cover";
-  if (url && url !== failed) {
+  if (url && via + url !== failed) {
     return (
       <img className={className} src={imageSrc(url)} alt="" loading="lazy" decoding="async" draggable={false}
-        style={{ backgroundColor: artwork.kind === "remote" ? artwork.color : undefined }} onError={() => setFailed(url)} />
+        style={{ backgroundColor: artwork.kind === "remote" ? artwork.color : undefined }} onError={() => setFailed(via + url)} />
     );
   }
   return (
     <svg className={className} viewBox="0 0 100 100" aria-hidden="true">
       {artwork.kind === "liked" ? (
         <Liked />
+      ) : artwork.kind === "downloads" ? (
+        <Downloaded />
       ) : (
         <Shapes seed={artwork.kind === "generated" ? artwork.seed : hash(artwork.id)} />
       )}

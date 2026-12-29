@@ -88,8 +88,12 @@ impl Queue {
         self.end.is_some()
     }
 
-    pub fn carry_on(&mut self) {
-        self.end = None;
+    /// Something was chosen to follow song `id`. If that song broke, its failure
+    /// still has to be heard, or the next one would begin in its place.
+    pub fn carry_on(&mut self, id: u64) {
+        if !matches!(self.end, Some(End::Failed(broken, _)) if broken == id) {
+            self.end = None;
+        }
     }
 
     /// The ending, once everything before it has been heard.

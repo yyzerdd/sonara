@@ -1,6 +1,6 @@
 //! Media keys and the system's now-playing panel: SMTC on Windows, MPRIS on Linux.
 
-use std::{sync::Mutex, time::Duration};
+use std::{path::Path, sync::Mutex, time::Duration};
 
 use serde::Deserialize;
 use souvlaki::{
@@ -8,6 +8,8 @@ use souvlaki::{
     SeekDirection,
 };
 use tauri::{App, AppHandle, Emitter, Manager, State};
+
+use crate::offline::{self, Offline};
 
 #[derive(Default)]
 pub struct Media(Mutex<Option<MediaControls>>);
@@ -78,14 +80,28 @@ fn respond(app: &AppHandle, event: MediaControlEvent) {
     }
 }
 
+/// Turns a cover kept on this computer into an address the system can open.
+fn cover_address(cover: &str, folder: &Path) -> String {
+    match cover.strip_prefix("offline:").and_then(|address| offline::locate(folder, address)) {
+        #[cfg(not(windows))]
+        Some(path) => format!("file://{}", path.display()),
+        // Windows waits for files on the thread that draws the app, so it gets an
+        // address that leads nowhere. No address would keep the last song's cover.
+        #[cfg(windows)]
+        Some(_) => "http://localhost:9/".into(),
+        None => cover.into(),
+    }
+}
+
 #[tauri::command]
-pub fn media_track(media: State<Media>, track: Track) {
+pub fn media_track(media: State<Media>, offline: State<Offline>, track: Track) {
+    let cover = track.cover.as_deref().map(|cover| cover_address(cover, &offline.folder));
     if let Some(controls) = media.0.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         let _ = controls.set_metadata(MediaMetadata {
             title: Some(&track.title),
             artist: Some(&track.artist),
             album: Some(&track.album),
-            cover_url: track.cover.as_deref(),
+            cover_url: cover.as_deref(),
             duration: Some(Duration::from_millis(track.duration_ms)),
         });
     }

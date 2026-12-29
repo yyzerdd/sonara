@@ -7,6 +7,7 @@ mod output;
 mod source;
 
 use std::{
+    path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
@@ -20,6 +21,7 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
+use crate::offline;
 use decode::{Converter, Decoder};
 use output::{End, Output, Shared};
 use source::{Fail, Source};
@@ -42,6 +44,8 @@ pub struct Song {
     url_from: String,
     authorization: String,
     duration_ms: u64,
+    /// "account/name" of a downloaded copy, which is then used instead.
+    file: Option<String>,
 }
 
 enum Command {
@@ -72,7 +76,7 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn start(app: AppHandle, client: Client) -> Self {
+    pub fn start(app: AppHandle, client: Client, folder: PathBuf) -> Self {
         let (commands, inbox) = mpsc::channel();
         let shared = Arc::new(Shared::default());
         let busy = Arc::new(Mutex::new(None));
@@ -80,6 +84,7 @@ impl Player {
             inbox,
             commands: commands.clone(),
             client,
+            folder,
             app: app.clone(),
             shared: shared.clone(),
             busy: busy.clone(),
@@ -233,6 +238,8 @@ struct Engine {
     inbox: Receiver<Command>,
     commands: Sender<Command>,
     client: Client,
+    /// Where downloaded songs are.
+    folder: PathBuf,
     app: AppHandle,
     shared: Arc<Shared>,
     busy: Arc<Mutex<Option<Arc<AtomicBool>>>>,
@@ -271,7 +278,7 @@ impl Engine {
                 if !self.ensure_output() {
                     let _ = self.app.emit("audio", News::Failed { id: song.id, reason: "device" });
                 }
-                let source = Source::open(self.client.clone(), song.url.clone(), song.authorization.clone(), 0);
+                let source = self.source(&song);
                 self.begin(song, source, seq, at_ms);
             }
             Command::Seek { seq, at_ms } => self.seek(seq, at_ms),
@@ -294,6 +301,13 @@ impl Engine {
                 self.converter = None;
                 self.shared.clear();
             }
+        }
+    }
+
+    fn source(&self, song: &Song) -> Arc<Source> {
+        match &song.file {
+            Some(address) => Source::file(offline::locate(&self.folder, address)),
+            None => Source::open(self.client.clone(), song.url.clone(), song.authorization.clone(), 0),
         }
     }
 
@@ -356,7 +370,7 @@ impl Engine {
             self.set_current(previous);
         }
         if self.current.as_ref().is_some_and(|v| v.song.id == after) {
-            self.shared.queue().carry_on();
+            self.shared.queue().carry_on(after);
             self.next = song.map(|song| Upcoming { song, voice: None, failed: None });
         }
     }
@@ -523,7 +537,7 @@ impl Engine {
         }
         let Some(song) = self.next.as_ref().map(|n| n.song.clone()) else { return };
         let seq = current.seq;
-        let source = Source::open(self.client.clone(), song.url.clone(), song.authorization.clone(), 0);
+        let source = self.source(&song);
         let voice = self.open(song, source, seq, 0);
         if let Some(next) = self.next.as_mut() {
             next.voice = Some(voice);

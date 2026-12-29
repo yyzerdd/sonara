@@ -3,13 +3,16 @@
 //! and a music server is often both.
 
 use std::{
+    fs,
     net::UdpSocket,
+    path::PathBuf,
     time::{Duration, Instant},
 };
 
 use reqwest::{Client, Method};
 use serde::Serialize;
 use serde_json::Value;
+use crate::offline;
 use tauri::{
     http::{Request, Response},
     State,
@@ -78,13 +81,25 @@ pub async fn http_request(
     Ok(Reply { status, url, body })
 }
 
-/// Serves cover://localhost/<encoded image url> to <img> tags.
-pub async fn cover(client: Client, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
+/// Serves cover://localhost/<encoded image url> to <img> tags. An address like
+/// offline:account/name is a cover kept on this computer.
+pub async fn cover(client: Client, folder: PathBuf, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let empty = |status: u16| Response::builder().status(status).body(Vec::new()).unwrap();
     let path = request.uri().path().trim_start_matches('/');
     let Ok(url) = percent_encoding::percent_decode_str(path).decode_utf8() else {
         return empty(400);
     };
+    if let Some(address) = url.strip_prefix("offline:") {
+        let Some(bytes) = offline::locate(&folder, address).and_then(|path| fs::read(path).ok()) else {
+            return empty(404);
+        };
+        let kind = match bytes.as_slice() {
+            [0x89, b'P', b'N', b'G', ..] => "image/png",
+            [b'R', b'I', b'F', b'F', ..] => "image/webp",
+            _ => "image/jpeg",
+        };
+        return Response::builder().header("Content-Type", kind).body(bytes).unwrap();
+    }
     let Ok(response) = client
         .get(url.as_ref())
         .timeout(Duration::from_secs(30))

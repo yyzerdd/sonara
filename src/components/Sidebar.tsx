@@ -1,12 +1,15 @@
-import { Settings, Volume2 } from "lucide-react";
+import { CloudOff, Settings, Volume2 } from "lucide-react";
 import { useState } from "react";
 import { collectionKey } from "../collections";
 import { count } from "../format";
 import { useLikes } from "../likes";
 import { provider } from "../media/provider";
+import { DOWNLOADS_ID } from "../media/types";
 import type { CollectionSummary, Library } from "../media/types";
 import { useNav } from "../nav";
+import { downloadsEntry, useDownloads } from "../offline/downloads";
 import { usePlayer } from "../player/store";
+import { useSession } from "../server/session";
 import { load, save } from "../storage";
 import { useLoad } from "../useLoad";
 import { Cover } from "./Cover";
@@ -24,6 +27,12 @@ function detail(item: CollectionSummary) {
   return item.type === "album" ? item.artistName : "Artist";
 }
 
+function DownloadsDetail() {
+  const { allowed, count: here, waiting } = useDownloads();
+  const away = useSession((s) => s.away);
+  return waiting && allowed && !away ? `Downloading, ${waiting} left` : count(here, "song");
+}
+
 function Row({ item }: { item: CollectionSummary }) {
   const go = useNav((s) => s.go);
   const open = useNav((s) => s.route.name === item.type && "id" in s.route && s.route.id === item.id);
@@ -38,7 +47,7 @@ function Row({ item }: { item: CollectionSummary }) {
         <Cover artwork={item.artwork} round={item.type === "artist"} />
         <span className="library-text">
           <span className="name">{item.title}</span>
-          <span className="sub">{detail(item)}</span>
+          <span className="sub">{item.id === DOWNLOADS_ID ? <DownloadsDetail /> : detail(item)}</span>
         </span>
         {active && playing && <Volume2 className="library-playing" size={16} aria-label="Playing" />}
       </button>
@@ -51,7 +60,10 @@ export function Sidebar({ page = false }: { page?: boolean }) {
   const [tab, setTab] = useState<Tab>(() => load("libraryTab", "playlists"));
   const [width, setWidth] = useState<number>(() => load("sidebarWidth", 288));
   const saved = useLikes((s) => s.saved);
-  const { data, error } = useLoad<Library>(`library ${saved}`, () => provider.getLibrary());
+  const away = useSession((s) => s.away);
+  const here = useDownloads((s) => s.count);
+  const waiting = useDownloads((s) => s.waiting);
+  const { data, error } = useLoad<Library>(`library ${saved} ${away} ${away ? here : 0}`, () => provider.getLibrary());
   const go = useNav((s) => s.go);
   const narrow = !page && width === NARROW;
 
@@ -61,7 +73,12 @@ export function Sidebar({ page = false }: { page?: boolean }) {
     save("sidebarWidth", next);
   };
 
-  const items: CollectionSummary[] = data?.[tab] ?? [];
+  let items: CollectionSummary[] = data?.[tab] ?? [];
+  // Right after Liked songs, which is first when it's there.
+  if (tab === "playlists" && data && here + waiting > 0) {
+    const at = data.playlists[0]?.artwork.kind === "liked" ? 1 : 0;
+    items = [...items.slice(0, at), downloadsEntry(here), ...items.slice(at)];
+  }
   return (
     <nav className={`sidebar ${narrow ? "narrow" : ""} ${page ? "sidebar-page" : ""}`} style={page ? undefined : { width }} aria-label="Library">
       {!narrow && (
@@ -78,8 +95,10 @@ export function Sidebar({ page = false }: { page?: boolean }) {
         {items.map((item) => <Row key={item.id} item={item} />)}
         {error && !narrow && <li className="note">Couldn't load your library. {error}</li>}
       </ul>
-      <button className="server-name" aria-label={`Settings, ${provider.serverName}`} title="Settings" onClick={() => go({ name: "settings" })}>
-        {!narrow && <span className="name">{provider.serverName}</span>}
+      <button className="server-name" aria-label={`Settings, ${provider.serverName}${away ? ", offline" : ""}`}
+        title={away ? "Your server can't be reached. Showing your downloads until it's back." : "Settings"} onClick={() => go({ name: "settings" })}>
+        {away && <CloudOff size={17} />}
+        {!narrow && <span className="name">{away ? "Offline" : provider.serverName}</span>}
         <Settings size={17} />
       </button>
       {!page && <div

@@ -48,6 +48,12 @@ Tauri 2 (Rust shell) with React and TypeScript. Zustand for state, plain CSS.
   rates (rubato). `output.rs` is the sample queue and sound card (cpal). `mod.rs`
   is the engine thread. Gapless works because the next song is decoded into the
   same queue, through the same converter, right behind the current one.
+- `src/offline/` is downloads and offline mode, desktop only. `downloads.ts` decides
+  what's kept: the user picks, `sweep` deletes what nothing asks for and `pump`
+  fetches what's missing. `provider.ts` is the library made from what's on disk.
+  `session.ts` swaps it in when the server can't be reached (`away`) and back again
+  in `arrive`. `src-tauri/src/offline.rs` moves the files. Covers on disk use
+  `offline:` addresses.
 - `src/contours.ts` generates the terrain. The album id is the seed, so an album
   has the same terrain in its header and the player bar.
 - `src/styles.css` starts with the color tokens. Use those, not new hex values.
@@ -70,6 +76,8 @@ Tauri 2 (Rust shell) with React and TypeScript. Zustand for state, plain CSS.
 - Read fields defensively. Real libraries miss years, artists and covers.
 - Check a server's id before sending it a token.
 
+- Accounts can be barred from downloading (`EnableContentDownloading`). Respect it.
+
 ## Website
 
 - `npm run build:web` makes `dist-web`. It's hosted for anyone to use with
@@ -83,6 +91,8 @@ Tauri 2 (Rust shell) with React and TypeScript. Zustand for state, plain CSS.
 
 ## Rules
 
+- Space always plays and pauses, whatever has focus. See `useKeyboard` in `App.tsx`.
+- Never delete downloads because a server answered with an empty list or an error.
 - No buttons that do nothing. Leave a control out until it works.
 - `npm run dev` must keep working in a plain browser: guard Tauri calls with
   `isTauri()`.
