@@ -71,8 +71,9 @@ async function run() {
   const warning = document.querySelector<HTMLElement>(".settings .warning")?.innerText;
   await check("sign-in is kept", !warning, warning);
 
-  // Six songs of twelve seconds. Away for longer than the two it had ready.
-  usePlayer.getState().seek(0);
+  // Songs of twelve seconds. Away for longer than the two it had ready.
+  const { order, source, playFrom } = usePlayer.getState();
+  playFrom(order, 0, source!);
   await wait(500);
   const before = Date.now();
   await tell("leave", { seconds: 45 });

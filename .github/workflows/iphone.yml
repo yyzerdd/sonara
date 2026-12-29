@@ -29,6 +29,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: device
+          cache-on-failure: true
       - run: npm ci
       - &project
         name: Make the Xcode project
@@ -62,6 +63,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: simulator
+          cache-on-failure: true
       - run: npm ci
       - *project
       - name: Build
@@ -79,10 +81,16 @@ jobs:
           xcrun simctl install booted "$APP"
           node tests/iphone/server.mjs & SERVER=$!
           sleep 1
+          curl -s http://127.0.0.1:8096/System/Info/Public
+          sleep 1
           xcrun simctl launch --stdout="$PWD/app.log" --stderr="$PWD/app.log" booted app.sonara.ios
           STATUS=0; wait $SERVER || STATUS=$?
           echo "--- app output"; tail -80 app.log || true
           find ~/Library/Logs/DiagnosticReports -name '*onara*' -exec head -c 6000 {} \; || true
+          for f in screenshots/*.png; do
+            sips -Z 900 -s format jpeg -s formatOptions 55 "$f" --out small.jpg > /dev/null
+            echo "PICTURE $(basename "$f" .png) $(base64 -i small.jpg | tr -d '\n')"
+          done
           exit $STATUS
       - uses: actions/upload-artifact@v7
         if: always()
