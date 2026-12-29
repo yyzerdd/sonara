@@ -417,3 +417,31 @@ button.link:disabled:hover { text-decoration: none; color: var(--muted); }
 .update:hover:not(:disabled) { color: #a6f0c0; background: var(--raised); }
 .update:disabled { opacity: 1; }
 .update-ring { position: absolute; inset: 0; rotate: -90deg; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* Placeholders. They wait a moment, so a quick answer doesn't make them flicker. */
+.bone { display: block; background: var(--raised); border-radius: 4px; }
+.bone-text { height: 0.8em; margin: 0.3em 0; border-radius: 0.4em; }
+.bone-art { width: 100%; aspect-ratio: 1; margin-bottom: 10px; }
+.bone-cover { width: 44px; height: 44px; flex: none; }
+.bone-tile { height: 60px; }
+.bone-row { display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 10px; }
+.bone-row > :last-child:not(.bone) { flex: 1; }
+.hero-blank { --tint: var(--raised); }
+.bone, .bone-tile { animation: bone 1.1s ease-in-out 0.15s infinite alternate backwards; }
+@keyframes bone { from { opacity: 0.35; } to { opacity: 0.85; } }
+.cover { background-color: var(--raised); }
+.only-phone { display: none; }
+@media (max-width: 700px) {
+  .only-wide { display: none; }
+  .only-phone { display: grid; }
+  .bone-tile { height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) { .bone, .bone-tile { animation: none; opacity: 0.6; } }
+
+/* The phone app. Nothing about it should behave like a page in a browser. */
+.mobile-app, .mobile-app body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; touch-action: pan-x pan-y; }
+.mobile-app #root { height: 100%; }
+.mobile-app .scroll, .mobile-app .gate { overscroll-behavior: none; }
+.mobile-app .one-row { overscroll-behavior: none; }
+/* The keyboard covers the bottom. Leave room to scroll everything out from under it. */
+.mobile-app .main:not(:has(.sidebar-page)), .mobile-app .gate { padding-bottom: max(24px, calc(var(--keyboard, 0px) - 120px)); }

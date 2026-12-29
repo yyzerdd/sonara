@@ -6,7 +6,8 @@
       {
         "label": "main",
         "title": "Sonara",
-        "backgroundColor": "#14121b"
+        "backgroundColor": "#14121b",
+        "disableInputAccessoryView": true
       }
     ]
   },

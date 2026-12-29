@@ -1,6 +1,6 @@
 import { CloudOff, Settings, Volume2 } from "lucide-react";
 import { useState } from "react";
-import { collectionKey } from "../collections";
+import { collectionKey, open } from "../collections";
 import { count } from "../format";
 import { useLikes } from "../likes";
 import { provider } from "../media/provider";
@@ -34,15 +34,14 @@ function DownloadsDetail() {
 }
 
 function Row({ item }: { item: CollectionSummary }) {
-  const go = useNav((s) => s.go);
-  const open = useNav((s) => s.route.name === item.type && "id" in s.route && s.route.id === item.id);
+  const here = useNav((s) => s.route.name === item.type && "id" in s.route && s.route.id === item.id);
   const active = usePlayer((s) => s.source?.key === collectionKey(item));
   const playing = usePlayer((s) => s.playing);
   return (
     <li>
       <button
-        className={`library-row ${open ? "open" : ""} ${active ? "active" : ""}`} title={item.title}
-        aria-current={open ? "page" : undefined} onClick={() => go({ name: item.type, id: item.id })}
+        className={`library-row ${here ? "open" : ""} ${active ? "active" : ""}`} title={item.title}
+        aria-current={here ? "page" : undefined} onClick={() => open(item)}
       >
         <Cover artwork={item.artwork} round={item.type === "artist"} />
         <span className="library-text">
@@ -63,7 +62,8 @@ export function Sidebar({ page = false }: { page?: boolean }) {
   const away = useSession((s) => s.away);
   const here = useDownloads((s) => s.count);
   const waiting = useDownloads((s) => s.waiting);
-  const { data, error } = useLoad<Library>(`library ${saved} ${away} ${away ? here : 0}`, () => provider.getLibrary());
+  const account = useSession((s) => s.server?.userId ?? "demo");
+  const { data, error } = useLoad<Library>(`library ${saved} ${away} ${away ? here : 0}`, () => provider.getLibrary(), { place: `library ${account} ${away}`, keep: true });
   const go = useNav((s) => s.go);
   const narrow = !page && width === NARROW;
 
@@ -92,6 +92,9 @@ export function Sidebar({ page = false }: { page?: boolean }) {
         </div>
       )}
       <ul className="library-list scroll">
+        {!data && !error && Array.from({ length: 9 }, (_, i) => (
+          <li className="bone-row" key={i}><span className="bone bone-cover" />{!narrow && <span><span className="bone bone-text" style={{ width: `${45 + ((i * 17) % 35)}%` }} /><span className="bone bone-text" style={{ width: "30%" }} /></span>}</li>
+        ))}
         {items.map((item) => <Row key={item.id} item={item} />)}
         {error && !narrow && <li className="note">Couldn't load your library. {error}</li>}
       </ul>

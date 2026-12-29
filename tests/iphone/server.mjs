@@ -1,7 +1,7 @@
 // A small stand-in for Jellyfin, with made-up music. Also takes the pictures for
 // tour.ts, which runs inside the app. Prints everything the app does.
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
@@ -54,6 +54,8 @@ function png({ hue }) {
   return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
 }
 
+/** How long the server takes to answer, as if it were far away. */
+let slow = 0;
 let starts = [];
 let failed = 0;
 const wait = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
@@ -62,6 +64,17 @@ const wait = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000)
 const tour = {
   picture({ name }) { phone("io", "booted", "screenshot", `screenshots/${name}.png`); say("picture", name); },
   check({ name, ok, detail }) { if (!ok) failed++; say(ok ? "PASS" : "FAIL", name, JSON.stringify(detail ?? "")); },
+  slow({ ms }) { slow = ms; },
+  /** Real fingers, by way of Maestro. */
+  touch({ steps }) {
+    writeFileSync("touch.yaml", `appId: ${APP}\n---\n${steps.map((step) => `- ${JSON.stringify(step)}\n`).join("")}`);
+    try {
+      execFileSync("maestro", ["test", "touch.yaml"], { encoding: "utf8", timeout: 170_000, stdio: ["ignore", "pipe", "pipe"] });
+      say("touched");
+    } catch (error) {
+      say("maestro failed:", String(error.stdout ?? "").slice(-1500), String(error.stderr ?? error).slice(-600));
+    }
+  },
   /** Leaves the app for another one, and sees how long the music goes on. */
   leave({ seconds }) {
     starts = [];
@@ -95,7 +108,8 @@ createServer(async (req, res) => {
   if (path.startsWith("/Tour/")) { tour[path.slice(6)](JSON.parse(body)); return json({}); }
   if (path === "/System/Info/Public") return json({ Id: id("server"), ServerName: "Attic server", Version: "12.4.0" });
   if (path === "/Users/AuthenticateByName") { say("sign in from", decodeURIComponent(req.headers.authorization)); return json({ AccessToken: "token", User: { Id: id("user"), Name: "jack" } }); }
-  const [, kind, key, rest] = path.split("/");
+  const [, kind, key] = path.split("/");
+  if (slow && ["Items", "Playlists"].includes(kind)) await wait(slow / 1000);
   if (path.endsWith("/Images/Primary")) return byId.get(key)?.hue === undefined ? json({}, 404) : file(png(byId.get(key)), "image/png");
   if (!/Token="?token/.test(req.headers.authorization ?? "")) return json({}, 401);
   if (path === "/Users/Me") return json({ Policy: { EnableContentDownloading: true } });
@@ -121,4 +135,4 @@ createServer(async (req, res) => {
   say("not answered:", req.method, req.url);
   json({}, 404);
 }).listen(8096, () => say("ready"));
-setTimeout(() => { say("the app never finished"); phone("io", "booted", "screenshot", "screenshots/stuck.png"); process.exit(1); }, 240_000);
+setTimeout(() => { say("the app never finished"); phone("io", "booted", "screenshot", "screenshots/stuck.png"); process.exit(1); }, 600_000);

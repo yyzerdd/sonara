@@ -1,6 +1,8 @@
 mod audio;
 #[cfg(desktop)]
 mod discord;
+#[cfg(target_os = "ios")]
+mod ios;
 mod keychain;
 mod media;
 mod network;
@@ -21,21 +23,6 @@ pub(crate) fn show_window(app: &tauri::AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
-}
-
-/// Lets the page fill the whole screen. iOS would otherwise lay it out as if the
-/// notch and home bar weren't there, and leave a gap. The page minds those itself.
-#[cfg(target_os = "ios")]
-fn fill_screen(app: &tauri::App) {
-    use objc2::{msg_send, runtime::AnyObject};
-    const NEVER: isize = 2;
-    let Some(window) = app.get_webview_window("main") else { return };
-    let _ = window.with_webview(|webview| unsafe {
-        let view: *mut AnyObject = webview.inner().cast();
-        let scroller: *mut AnyObject = msg_send![view, scrollView];
-        let _: () = msg_send![scroller, setContentInsetAdjustmentBehavior: NEVER];
-        let _: () = msg_send![scroller, setBounces: false];
-    });
 }
 
 /// Tray icon with playback controls. Playback state lives in the UI, so
@@ -89,9 +76,11 @@ pub fn run() {
         .manage(http)
         .register_asynchronous_uri_scheme_protocol("cover", move |context, request, responder| {
             let client = covers.clone();
-            let folder = context.app_handle().state::<offline::Offline>().folder.clone();
+            let app = context.app_handle();
+            let folder = app.state::<offline::Offline>().folder.clone();
+            let cache = app.path().app_cache_dir().ok().map(|dir| dir.join("covers"));
             tauri::async_runtime::spawn(async move {
-                responder.respond(network::cover(client, folder, request).await);
+                responder.respond(network::cover(client, folder, cache, request).await);
             });
         })
         .invoke_handler(tauri::generate_handler![
@@ -126,8 +115,11 @@ pub fn run() {
             #[cfg(desktop)]
             app.manage(discord::Discord::start());
             media::start(app);
+            if let Ok(dir) = app.path().app_cache_dir() {
+                network::trim_covers(dir.join("covers"));
+            }
             #[cfg(target_os = "ios")]
-            fill_screen(app);
+            ios::settle(app);
             // Some Linux desktops have no tray support. The app should still open.
             #[cfg(desktop)]
             if let Err(error) = create_tray(app) {

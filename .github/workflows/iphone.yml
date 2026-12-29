@@ -68,7 +68,14 @@ jobs:
       - *project
       - name: Build
         run: npx tauri ios build --debug --target aarch64-sim --config '{"build":{"beforeBuildCommand":"npx tsc --noEmit && npx vite build --mode tour"}}'
+      - name: Get Maestro, which can touch the screen
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
       - name: Try it
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: "1"
         run: |
           APP="$(find src-tauri/gen/apple/build -name '*.app' -type d | head -1)"
           echo "$APP"

@@ -1,7 +1,6 @@
 import { Pause, Play } from "lucide-react";
-import { describe, playCollection, useIsPlaying } from "../collections";
+import { describe, open, playCollection, useIsPlaying } from "../collections";
 import type { CollectionSummary } from "../media/types";
-import { useNav } from "../nav";
 import { Cover } from "./Cover";
 
 export function PlayButton({ item, className = "" }: { item: CollectionSummary; className?: string }) {
@@ -15,10 +14,9 @@ export function PlayButton({ item, className = "" }: { item: CollectionSummary; 
 }
 
 export function Card({ item }: { item: CollectionSummary }) {
-  const go = useNav((s) => s.go);
   return (
     <div className="card">
-      <button className="card-main" onClick={() => go({ name: item.type, id: item.id })}>
+      <button className="card-main" onClick={() => open(item)}>
         <Cover artwork={item.artwork} round={item.type === "artist"} size={400} />
         <span className="name">{item.title}</span>
         <span className="sub">{describe(item)}</span>
@@ -30,10 +28,9 @@ export function Card({ item }: { item: CollectionSummary }) {
 
 /** Wide, short tile used at the top of Home. */
 export function Tile({ item }: { item: CollectionSummary }) {
-  const go = useNav((s) => s.go);
   return (
     <div className="tile">
-      <button className="tile-main" onClick={() => go({ name: item.type, id: item.id })}>
+      <button className="tile-main" onClick={() => open(item)}>
         <Cover artwork={item.artwork} size={120} />
         <span className="name">{item.title}</span>
       </button>

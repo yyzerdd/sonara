@@ -71,7 +71,7 @@ export function TitleBar({ plain = false }: { plain?: boolean }) {
         <label className="search">
           <Search size={16} />
           <input
-            ref={input} value={query} placeholder="Search your library" aria-label="Search your library" spellCheck={false}
+            ref={input} value={query} placeholder="Search your library" aria-label="Search your library" spellCheck={false} autoCorrect="off" enterKeyHint="search"
             onFocus={() => route.name !== "search" && go({ name: "search", query: "" })}
             onChange={(e) => go({ name: "search", query: e.target.value })}
           />

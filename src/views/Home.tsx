@@ -5,7 +5,7 @@ import type { HomeFeed } from "../media/types";
 import { useSession } from "../server/session";
 import { hash } from "../random";
 
-function greeting() {
+export function greeting() {
   const hour = new Date().getHours();
   if (hour < 5) return "Up late";
   if (hour < 12) return "Good morning";

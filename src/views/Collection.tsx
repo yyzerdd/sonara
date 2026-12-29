@@ -15,7 +15,7 @@ import { hash } from "../random";
 
 const total = (tracks: Track[]) => runtime(tracks.reduce((sum, t) => sum + t.durationMs, 0));
 
-function Header({ item, children, actions }: { item: CollectionSummary; children: ReactNode; actions?: ReactNode }) {
+export function Header({ item, children, actions }: { item: CollectionSummary; children: ReactNode; actions?: ReactNode }) {
   return (
     <header className="hero" style={{ "--tint": coverColor(item.artwork) } as CSSProperties}>
       {/* Same seed as the player bar, so an album keeps its terrain everywhere. */}

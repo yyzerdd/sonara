@@ -1,7 +1,19 @@
 import { count } from "./format";
 import { provider } from "./media/provider";
 import type { CollectionSummary, Track } from "./media/types";
+import { useNav } from "./nav";
 import { usePlayer } from "./player/store";
+
+/** Albums, artists and playlists seen lately, to show something of them at once. */
+const seen = new Map<string, CollectionSummary>();
+
+export const known = (id: string) => seen.get(id);
+
+/** Goes to an item's page. */
+export function open(item: CollectionSummary) {
+  seen.set(item.id, item);
+  useNav.getState().go({ name: item.type, id: item.id });
+}
 
 export const collectionKey = (item: { type: string; id: string }) => `${item.type}:${item.id}`;
 

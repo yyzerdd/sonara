@@ -10,7 +10,7 @@ const SERVER = "http://127.0.0.1:8096";
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const tell = (what: string, body: object = {}) =>
-  invoke("http_request", { method: "POST", url: `${SERVER}/Tour/${what}`, body, timeoutMs: 30000 });
+  invoke("http_request", { method: "POST", url: `${SERVER}/Tour/${what}`, body, timeoutMs: 200000 });
 const check = (name: string, ok: boolean, detail?: unknown) => tell("check", { name, ok, detail });
 
 async function find(selector: string, text = ""): Promise<HTMLElement> {
@@ -31,12 +31,42 @@ function type(input: HTMLElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+const frames = async (n: number) => {
+  for (; n > 0; n--) await new Promise(requestAnimationFrame);
+};
+
+/** Touches the screen for real, and makes sure nothing but the lists moved. */
+async function touching(name: string, steps: object[], then?: () => Promise<void>) {
+  const top = () => document.querySelector(".titlebar")!.getBoundingClientRect().top;
+  let moved = 0, above = 0, below = 0, scrolled = 0, going = true;
+  const watch = () => {
+    const main = document.querySelector(".main");
+    moved = Math.max(moved, Math.abs(top()), Math.abs(scrollY), visualViewport!.offsetTop, innerHeight - visualViewport!.height);
+    if (main) {
+      above = Math.max(above, -main.scrollTop);
+      below = Math.max(below, main.scrollTop + main.clientHeight - main.scrollHeight);
+      scrolled = Math.max(scrolled, main.scrollTop);
+    }
+    if (going) requestAnimationFrame(watch);
+  };
+  watch();
+  await tell("touch", { steps });
+  await then?.();
+  going = false;
+  await check(name, moved < 1 && above < 1 && below < 2, { moved, above, below, scrolled });
+}
+
 async function run() {
   await find(".gate input");
   await check("screen", true, {
     size: [innerWidth, innerHeight], agent: navigator.userAgent, top: getComputedStyle(document.querySelector(".titlebar")!).paddingTop,
   });
   await picture("1-sign-in");
+  await touching("keyboard on the sign-in page", [{ tapOn: { point: "50%,43%" } }, { waitForAnimationToEnd: { timeout: 3000 } }], async () => {
+    await picture("1b-keyboard");
+    const keyboard = document.documentElement.style.getPropertyValue("--keyboard");
+    await check("keyboard is open", document.activeElement instanceof HTMLInputElement && parseFloat(keyboard) > 100, { keyboard, focus: document.activeElement?.tagName });
+  });
   type(await find(".gate input"), SERVER);
   await tap(".button", "Connect");
   type(await find("input[autocomplete=username]"), "jack");
@@ -44,6 +74,31 @@ async function run() {
   await tap(".button", "Sign in");
   await find(".tile");
   await picture("2-home");
+  const down = { swipe: { start: "50%,30%", end: "50%,80%", duration: 400 } }, up = { swipe: { start: "50%,80%", end: "50%,30%", duration: 300 } };
+  await touching("pulling Home down and past its end", [down, down, up, up, up, up, up, down]);
+  await touching("keyboard in search", [{ tapOn: { point: "60%,10.5%" } }, { inputText: "fold" }, { waitForAnimationToEnd: { timeout: 3000 } }], async () => {
+    await picture("2b-search");
+  });
+  (document.activeElement as HTMLElement).blur();
+  await tap(".phone-tabs button", "Home");
+
+  // A server that takes its time.
+  await tell("slow", { ms: 1500 });
+  await tap(".phone-tabs button", "Library");
+  await wait(2500);
+  let flashes = 0;
+  const watch = new MutationObserver(() => document.querySelector(".main .library-row") && flashes++);
+  await tap(".phone-tabs button", "Home");
+  watch.observe(document.querySelector(".middle")!, { childList: true, subtree: true });
+  await frames(3);
+  await check("Home is there at once, without a flash of Library", !!document.querySelector(".main .tile-main") && !flashes, { flashes });
+  watch.disconnect();
+  await tap(".card-main", "Glasshouse");
+  await frames(3);
+  await check("an album shows its name at once", document.querySelector("h1")?.textContent === "Glasshouse", document.querySelector("h1")?.textContent);
+  await wait(400);
+  await tell("picture", { name: "2c-loading" });
+  await tell("slow", { ms: 0 });
   await tap(".phone-tabs button", "Library");
   await find(".library-row");
   await picture("3-library");
