@@ -81,7 +81,7 @@ jobs:
           xcrun simctl install booted "$APP"
           node tests/iphone/server.mjs & SERVER=$!
           sleep 1
-          curl -s http://127.0.0.1:8096/System/Info/Public
+          curl -s --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8096/System/Info/Public
           sleep 1
           xcrun simctl launch --stdout="$PWD/app.log" --stderr="$PWD/app.log" booted app.sonara.ios
           STATUS=0; wait $SERVER || STATUS=$?
