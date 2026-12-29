@@ -137,6 +137,8 @@ pub struct Shared {
     pub volume: AtomicU32,
     /// The device is gone and the stream has to be built again.
     pub lost: AtomicBool,
+    /// Headphones came off on a phone. Music should stop, not move to the speaker.
+    pub unplugged: AtomicBool,
 }
 
 impl Shared {
@@ -150,6 +152,24 @@ impl Shared {
     }
 }
 
+/// Tells iOS this is music: it plays with the screen locked and the ring switch
+/// off, and stops other apps' sound. Only called when there's something to play.
+#[cfg(target_os = "ios")]
+fn claim_sound() {
+    use objc2_avf_audio::{AVAudioSession, AVAudioSessionCategoryPlayback};
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    unsafe {
+        let session = AVAudioSession::sharedInstance();
+        // Once, because setting it counts as a device change, which builds a new stream.
+        ONCE.call_once(|| {
+            if let Some(category) = AVAudioSessionCategoryPlayback {
+                let _ = session.setCategory_error(category);
+            }
+        });
+        let _ = session.setActive_error(true);
+    }
+}
+
 pub struct Output {
     stream: Stream,
     pub rate: u32,
@@ -157,6 +177,8 @@ pub struct Output {
 
 impl Output {
     pub fn open(shared: &Arc<Shared>) -> Option<Self> {
+        #[cfg(target_os = "ios")]
+        claim_sound();
         let device = cpal::default_host().default_output_device()?;
         let supported = device.default_output_config().ok()?;
         let format = supported.sample_format();
@@ -182,6 +204,8 @@ impl Output {
     }
 
     pub fn wake(&self) {
+        #[cfg(target_os = "ios")]
+        claim_sound();
         let _ = self.stream.play();
     }
 }
@@ -236,6 +260,9 @@ where
                 }
             },
             move |error| {
+                if cfg!(target_os = "ios") && error.kind() == ErrorKind::DeviceChanged {
+                    watcher.unplugged.store(true, Ordering::Relaxed);
+                }
                 if matches!(error.kind(), ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated) {
                     watcher.lost.store(true, Ordering::Relaxed);
                 }

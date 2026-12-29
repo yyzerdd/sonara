@@ -1,3 +1,4 @@
+import { openSongMenu } from "../platform";
 import type { CSSProperties, ReactNode } from "react";
 import { collectionKey } from "../collections";
 import { Card, PlayButton } from "../components/Card";
@@ -57,7 +58,7 @@ export function PlaylistView({ playlist }: { playlist: Playlist }) {
         {tracks.length ? (
           <TrackTable tracks={tracks} source={{ key: collectionKey(playlist), title: playlist.title }} />
         ) : (
-          <p className="note">{playlist.id === LIKED_ID ? "Like a song and it shows up here." : playlist.id === DOWNLOADS_ID ? "Nothing downloaded yet. Open an album or playlist and choose Download, or right-click a song." : "No songs here yet."}</p>
+          <p className="note">{playlist.id === LIKED_ID ? "Like a song and it shows up here." : playlist.id === DOWNLOADS_ID ? `Nothing downloaded yet. Open an album or playlist and choose Download, or ${openSongMenu}.` : "No songs here yet."}</p>
         )}
       </div>
     </>

@@ -1,5 +1,5 @@
 //! Sign-in tokens live in Windows Credential Manager, or in KWallet or GNOME
-//! Keyring on Linux. They are never written to a file.
+//! Keyring on Linux, or in the keychain on iPhone. They are never written to a file.
 
 use keyring::{Entry, Error};
 use tauri::async_runtime::spawn_blocking;

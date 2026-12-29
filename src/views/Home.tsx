@@ -1,3 +1,4 @@
+import { device } from "../platform";
 import { Card, Tile } from "../components/Card";
 import { Contours } from "../components/Contours";
 import type { HomeFeed } from "../media/types";
@@ -18,7 +19,7 @@ export function Home({ feed }: { feed: HomeFeed }) {
       <section className="home-top">
         <Contours seed={hash("home")} feature={330} />
         <h1>{greeting()}</h1>
-        {away && <p className="home-note">You're offline, so this is what's on your computer. The rest comes back by itself.</p>}
+        {away && <p className="home-note">You're offline, so this is what's on your {device}. The rest comes back by itself.</p>}
         <div className="tiles">{feed.jumpBackIn.map((item) => <Tile key={item.id} item={item} />)}</div>
       </section>
       {feed.shelves.map((shelf) => (

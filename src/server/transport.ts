@@ -1,3 +1,4 @@
+import { device } from "../platform";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 
 /** Requests, covers and saved sign-ins: by Rust in the desktop app, by the browser on the web. */
@@ -23,7 +24,7 @@ export class NetworkError extends Error {
     super(
       {
         timeout: "The server took too long to answer.",
-        certificate: "The server's security certificate isn't trusted by this computer.",
+        certificate: `The server's security certificate isn't trusted by this ${device}.`,
         unreachable: "The server can't be reached.",
       }[reason],
     );

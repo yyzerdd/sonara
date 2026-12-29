@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "app.sonara.ios",
+  "app": {
+    "windows": [{ "label": "main", "title": "Sonara", "backgroundColor": "#14121b" }]
+  },
+  "bundle": {
+    "iOS": { "minimumSystemVersion": "16.4" }
+  }
+}

@@ -1,3 +1,4 @@
+import { openSongMenu } from "../platform";
 import { X } from "lucide-react";
 import type { Track } from "../media/types";
 import { isPlayable, usePlayer } from "../player/store";
@@ -32,7 +33,7 @@ export function QueuePanel({ onClose }: { onClose(): void }) {
         <button className="icon-button" aria-label="Close queue" onClick={onClose}><X size={18} /></button>
       </div>
       <div className="scroll">
-        {!current && <p className="note">Nothing playing yet. Right-click any song to add it here.</p>}
+        {!current && <p className="note">Nothing playing yet. To add a song here, {openSongMenu}.</p>}
         {current && <><h3>Now playing</h3><ul className="queue-now"><Item track={current} /></ul></>}
         {queued.length > 0 && (
           <><h3>Added by you</h3><ul>{queued.map((t, i) => (

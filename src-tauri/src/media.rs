@@ -1,4 +1,5 @@
-//! Media keys and the system's now-playing panel: SMTC on Windows, MPRIS on Linux.
+//! Media keys and the system's now-playing panel: SMTC on Windows, MPRIS on
+//! Linux, the lock screen on iPhone.
 
 use std::{path::Path, sync::Mutex, time::Duration};
 
@@ -93,15 +94,50 @@ fn cover_address(cover: &str, folder: &Path) -> String {
     }
 }
 
+/// iOS only takes covers from files, so the ones on a server are fetched first.
+/// The song's name is shown right away and the cover follows.
+#[cfg(target_os = "ios")]
+fn fetch_cover(app: AppHandle, track: Track, url: String) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LATEST: AtomicU64 = AtomicU64::new(0);
+    let mine = LATEST.fetch_add(1, Ordering::Relaxed) + 1;
+    let client = app.state::<crate::network::Http>().0.clone();
+    tauri::async_runtime::spawn(async move {
+        let Ok(response) = client.get(url).timeout(Duration::from_secs(20)).send().await else { return };
+        let Ok(bytes) = response.error_for_status().map_err(drop) else { return };
+        let Ok(bytes) = bytes.bytes().await else { return };
+        let path = std::env::temp_dir().join("now-playing-cover");
+        if LATEST.load(Ordering::Relaxed) != mine || std::fs::write(&path, bytes).is_err() {
+            return;
+        }
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if LATEST.load(Ordering::Relaxed) == mine {
+                show(&handle.state::<Media>(), &track, Some(&format!("file://{}", path.display())));
+            }
+        });
+    });
+}
+
 #[tauri::command]
-pub fn media_track(media: State<Media>, offline: State<Offline>, track: Track) {
+pub fn media_track(app: AppHandle, media: State<Media>, offline: State<Offline>, track: Track) {
     let cover = track.cover.as_deref().map(|cover| cover_address(cover, &offline.folder));
+    #[cfg(target_os = "ios")]
+    if let Some(url) = cover.clone().filter(|cover| cover.starts_with("http")) {
+        show(&media, &track, None);
+        return fetch_cover(app, track, url);
+    }
+    let _ = app;
+    show(&media, &track, cover.as_deref());
+}
+
+fn show(media: &Media, track: &Track, cover: Option<&str>) {
     if let Some(controls) = media.0.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         let _ = controls.set_metadata(MediaMetadata {
             title: Some(&track.title),
             artist: Some(&track.artist),
             album: Some(&track.album),
-            cover_url: cover.as_deref(),
+            cover_url: cover,
             duration: Some(Duration::from_millis(track.duration_ms)),
         });
     }

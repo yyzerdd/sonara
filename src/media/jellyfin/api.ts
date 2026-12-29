@@ -1,3 +1,4 @@
+import { device, isMobileApp } from "../../platform";
 import type { ServerInfo } from "../../server/connection";
 import { NetworkError, request } from "../../server/transport";
 import { load, save } from "../../storage";
@@ -44,7 +45,7 @@ export function deviceId(): string {
  */
 export function authorization(token?: string): string {
   const browser = /Firefox/.test(navigator.userAgent) ? "Firefox" : /Edg\//.test(navigator.userAgent) ? "Edge" : /Chrome|CriOS/.test(navigator.userAgent) ? "Chrome" : /Safari/.test(navigator.userAgent) ? "Safari" : "Browser";
-  const system = !isTauri() ? browser : /Windows/.test(navigator.userAgent) ? "Windows" : /Linux/.test(navigator.userAgent) ? "Linux" : "Desktop";
+  const system = !isTauri() ? browser : isMobileApp ? (device === "phone" ? "Android" : device) : /Windows/.test(navigator.userAgent) ? "Windows" : /Linux/.test(navigator.userAgent) ? "Linux" : "Desktop";
   const parts: Record<string, string> = { Client: "Sonara", Device: system, DeviceId: deviceId(), Version: version };
   if (token) parts.Token = token;
   return "MediaBrowser " + Object.entries(parts).map(([k, v]) => `${k}="${encodeURIComponent(v)}"`).join(", ");

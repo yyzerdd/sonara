@@ -1,6 +1,6 @@
+import { isDesktopApp } from "../platform";
 import { ChevronLeft, ChevronRight, House, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useNav } from "../nav";
 import { UpdateButton } from "./UpdateButton";
@@ -82,7 +82,7 @@ export function TitleBar({ plain = false }: { plain?: boolean }) {
           )}
         </label>
       </div>}
-      <div className="titlebar-right" data-tauri-drag-region><UpdateButton />{isTauri() && <WindowControls />}</div>
+      <div className="titlebar-right" data-tauri-drag-region><UpdateButton />{isDesktopApp && <WindowControls />}</div>
     </header>
   );
 }

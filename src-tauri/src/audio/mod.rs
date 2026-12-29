@@ -547,6 +547,9 @@ impl Engine {
     /// Moves to the new default device if ours was unplugged, and lets the
     /// sound card sleep during a long pause.
     fn watch_output(&mut self) {
+        if self.shared.unplugged.swap(false, Ordering::Relaxed) && self.shared.playing.swap(false, Ordering::Relaxed) {
+            let _ = self.app.emit("player-command", "pause");
+        }
         if self.shared.lost.swap(false, Ordering::Relaxed) {
             self.output = None;
             let place = self.shared.queue().position_ms();

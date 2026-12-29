@@ -1,3 +1,4 @@
+import { device } from "../platform";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
@@ -265,7 +266,7 @@ export async function refreshAll() {
 
 // Fetching
 
-const DISK = "Sonara couldn't save to this computer's disk. Check that it has free space.";
+const DISK = `Sonara couldn't save to this ${device}. Check that it has free space.`;
 
 let running = false;
 let retry: ReturnType<typeof setTimeout> | undefined;
@@ -485,7 +486,7 @@ export function progressOf(s: Downloads, item: { type: string; id: string }) {
 }
 
 export const downloadsEntry = (count: number): PlaylistSummary => ({
-  type: "playlist", id: DOWNLOADS_ID, title: "Downloads", description: "On this computer, for when you're offline.",
+  type: "playlist", id: DOWNLOADS_ID, title: "Downloads", description: `On this ${device}, for when you're offline.`,
   trackCount: count, artwork: { kind: "downloads" },
 });
 
