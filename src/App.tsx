@@ -68,11 +68,10 @@ function Main() {
   // Going back lands where you left off. Anything else starts at the top.
   useLayoutEffect(() => {
     const el = scroller.current!;
-    if (returning) el.scrollTop = places.get(page) ?? 0;
-    return () => void places.set(page, el.scrollTop);
+    el.scrollTop = returning ? (places.get(page) ?? 0) : 0;
   }, [page]);
   return (
-    <main className="main scroll" key={page} ref={scroller}>
+    <main className="main scroll" key={page} ref={scroller} onScroll={(e) => e.target === e.currentTarget && places.set(page, e.currentTarget.scrollTop)}>
       {still ? (
         route.name === "library" ? <Sidebar page /> : <Settings />
       ) : error !== undefined ? (

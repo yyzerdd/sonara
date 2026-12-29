@@ -62,7 +62,7 @@ async function run() {
     size: [innerWidth, innerHeight], agent: navigator.userAgent, top: getComputedStyle(document.querySelector(".titlebar")!).paddingTop,
   });
   await picture("1-sign-in");
-  await touching("keyboard on the sign-in page", [{ tapOn: { point: "50%,43%" } }, { waitForAnimationToEnd: { timeout: 3000 } }], async () => {
+  await touching("keyboard on the sign-in page", [{ tapOn: { point: "50%,39%" } }, { waitForAnimationToEnd: { timeout: 3000 } }], async () => {
     await picture("1b-keyboard");
     const keyboard = document.documentElement.style.getPropertyValue("--keyboard");
     await check("keyboard is open", document.activeElement instanceof HTMLInputElement && parseFloat(keyboard) > 100, { keyboard, focus: document.activeElement?.tagName });
@@ -76,7 +76,7 @@ async function run() {
   await picture("2-home");
   const down = { swipe: { start: "50%,30%", end: "50%,80%", duration: 400 } }, up = { swipe: { start: "50%,80%", end: "50%,30%", duration: 300 } };
   await touching("pulling Home down and past its end", [down, down, up, up, up, up, up, down]);
-  await touching("keyboard in search", [{ tapOn: { point: "60%,10.5%" } }, { inputText: "fold" }, { waitForAnimationToEnd: { timeout: 3000 } }], async () => {
+  await touching("keyboard in search", [{ tapOn: { point: "60%,10%" } }, { inputText: "fold" }, { waitForAnimationToEnd: { timeout: 3000 } }], async () => {
     await picture("2b-search");
   });
   (document.activeElement as HTMLElement).blur();
