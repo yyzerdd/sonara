@@ -20,7 +20,7 @@ export function Header({ item, children, actions }: { item: CollectionSummary; c
     <header className="hero" style={{ "--tint": coverColor(item.artwork) } as CSSProperties}>
       {/* Same seed as the player bar, so an album keeps its terrain everywhere. */}
       <Contours seed={hash(item.id)} feature={300} />
-      <Cover artwork={item.artwork} round={item.type === "artist"} size={480} />
+      <Cover artwork={item.artwork} round={item.type === "artist"} size={400} />
       <div className="hero-text">
         <h1 className={item.title.length > 18 ? "long" : ""}>{item.title}</h1>
         <div className="facts">{children}</div>

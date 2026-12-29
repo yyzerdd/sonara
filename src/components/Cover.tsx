@@ -116,7 +116,7 @@ interface Props {
   size?: number;
 }
 
-export const Cover = memo(function Cover({ artwork, round = false, size = 96 }: Props) {
+export const Cover = memo(function Cover({ artwork, round = false, size = 120 }: Props) {
   // Redraws when the connection moves between addresses, goes away or comes back.
   const via = useSession((s) => `${s.address} ${s.away} ${s.visits}`);
   const url = provider.artworkUrl(artwork, size);
