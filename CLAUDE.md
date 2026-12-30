@@ -80,8 +80,8 @@ Tauri 2 (Rust shell) with React and TypeScript. Zustand for state, plain CSS.
 
 ## iPhone
 
-- Same app, on the `iphone` branch until it's ready. `.github/workflows/iphone.yml`
-  builds an unsigned IPA for sideloading. No Mac is needed: the Xcode project is made
+- Same app. `.github/workflows/iphone.yml`, started by hand or by a push to the
+  `iphone` branch, builds an unsigned IPA for sideloading. No Mac is needed: the Xcode project is made
   there each time, from `tauri.ios.conf.json`, `Info.ios.plist` and `icons/ios`.
 - It then opens the app in Apple's simulator. `src/tour.ts` finds its way around and
   `tests/iphone/server.mjs` plays the server. The pictures are in the job's log too.
@@ -140,4 +140,4 @@ Tauri 2 (Rust shell) with React and TypeScript. Zustand for state, plain CSS.
 
 1. Playlist editing, lyrics.
 2. Updates from inside the app on Linux.
-3. Android and iOS.
+3. Android.
