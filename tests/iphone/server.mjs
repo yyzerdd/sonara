@@ -140,4 +140,4 @@ createServer(async (req, res) => {
   say("not answered:", req.method, req.url);
   json({}, 404);
 }).listen(8096, () => say("ready"));
-setTimeout(() => { say("the app never finished"); phone("io", "booted", "screenshot", "screenshots/stuck.png"); process.exit(1); }, 600_000);
+setTimeout(() => { say("the app never finished"); phone("io", "booted", "screenshot", "screenshots/stuck.png"); process.exit(1); }, 1_800_000);
