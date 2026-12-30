@@ -4,6 +4,7 @@ import { hash } from "../random";
 import { load } from "../storage";
 import { greeting } from "../views/Home";
 import { Header } from "../views/Collection";
+import { pageTop } from "./pageTop";
 import { Contours } from "./Contours";
 import { TitleBar } from "./TitleBar";
 
@@ -35,7 +36,7 @@ const Cards = () => (
 function HomeSkeleton() {
   return (
     <>
-      <section className="home-top">
+      <section className="home-top" ref={pageTop("#251d43")}>
         <Contours seed={hash("home")} feature={330} />
         <h1>{greeting()}</h1>
         <div className="tiles">{many(8, (i) => <div className="tile bone-tile" key={i} />)}</div>

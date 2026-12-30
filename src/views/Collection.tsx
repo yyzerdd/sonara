@@ -1,9 +1,10 @@
 import { openSongMenu } from "../platform";
 import type { CSSProperties, ReactNode } from "react";
 import { collectionKey } from "../collections";
-import { Card, PlayButton } from "../components/Card";
+import { Card, PlayButton, ShuffleButton } from "../components/Card";
 import { DownloadButton } from "../components/DownloadButton";
 import { Contours } from "../components/Contours";
+import { pageTop } from "../components/pageTop";
 import { Cover, coverColor } from "../components/Cover";
 import { TrackTable } from "../components/TrackTable";
 import { count, runtime } from "../format";
@@ -17,7 +18,7 @@ const total = (tracks: Track[]) => runtime(tracks.reduce((sum, t) => sum + t.dur
 
 export function Header({ item, children, actions }: { item: CollectionSummary; children: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="hero" style={{ "--tint": coverColor(item.artwork) } as CSSProperties}>
+    <header className="hero" ref={pageTop(`color-mix(in srgb, ${coverColor(item.artwork)} 34%, var(--ground))`)} style={{ "--tint": coverColor(item.artwork) } as CSSProperties}>
       {/* Same seed as the player bar, so an album keeps its terrain everywhere. */}
       <Contours seed={hash(item.id)} feature={300} />
       <Cover artwork={item.artwork} round={item.type === "artist"} size={400} />
@@ -34,7 +35,7 @@ export function AlbumView({ album }: { album: Album }) {
   const go = useNav((s) => s.go);
   return (
     <>
-      <Header item={album} actions={<DownloadButton item={album} />}>
+      <Header item={album} actions={<><ShuffleButton item={album} /><DownloadButton item={album} /></>}>
         <button className="link strong" disabled={!album.artistId} onClick={() => go({ name: "artist", id: album.artistId })}>{album.artistName}</button>
         {album.year > 0 && <span>{album.year}</span>}
         <span>{count(album.tracks.length, "song")}, {total(album.tracks)}</span>
@@ -50,7 +51,7 @@ export function PlaylistView({ playlist }: { playlist: Playlist }) {
   const tracks = playlist.id === LIKED_ID ? playlist.tracks.filter((t) => changed[t.id] ?? t.liked) : playlist.tracks;
   return (
     <>
-      <Header item={playlist} actions={<DownloadButton item={playlist} />}>
+      <Header item={playlist} actions={<>{tracks.length > 1 && <ShuffleButton item={playlist} />}<DownloadButton item={playlist} /></>}>
         {playlist.description && <span className="strong">{playlist.description}</span>}
         <span>{count(tracks.length, "song")}, {total(tracks)}</span>
       </Header>

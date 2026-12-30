@@ -1,5 +1,5 @@
-import { Pause, Play } from "lucide-react";
-import { describe, open, playCollection, useIsPlaying } from "../collections";
+import { Pause, Play, Shuffle } from "lucide-react";
+import { describe, open, playCollection, shuffleCollection, useIsPlaying, useIsShuffled } from "../collections";
 import type { CollectionSummary } from "../media/types";
 import { Cover } from "./Cover";
 
@@ -10,6 +10,14 @@ export function PlayButton({ item, className = "" }: { item: CollectionSummary; 
       onClick={() => void playCollection(item)}>
       {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" className="nudge" />}
     </button>
+  );
+}
+
+export function ShuffleButton({ item }: { item: CollectionSummary }) {
+  const on = useIsShuffled(item);
+  return (
+    <button className={`icon-button shuffle ${on ? "on" : ""}`} aria-label={`Shuffle ${item.title}`} title="Shuffle" aria-pressed={on}
+      onClick={() => void shuffleCollection(item)}><Shuffle size={21} /></button>
   );
 }
 

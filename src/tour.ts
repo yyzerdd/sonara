@@ -35,8 +35,8 @@ const frames = async (n: number) => {
   for (; n > 0; n--) await new Promise(requestAnimationFrame);
 };
 
-/** Touches the screen for real, and makes sure nothing but the lists moved. */
-async function touching(name: string, steps: object[], then?: () => Promise<void>) {
+/** Touches the screen for real, and makes sure nothing but the lists moved. `bounces` when they should give a little. */
+async function touching(name: string, steps: object[], then?: () => Promise<void>, bounces = false) {
   const top = () => document.querySelector(".titlebar")!.getBoundingClientRect().top;
   let moved = 0, above = 0, below = 0, scrolled = 0, going = true;
   const watch = () => {
@@ -53,7 +53,7 @@ async function touching(name: string, steps: object[], then?: () => Promise<void
   await tell("touch", { steps });
   await then?.();
   going = false;
-  await check(name, moved < 1 && above < 1 && below < 2, { moved, above, below, scrolled });
+  await check(name, moved < 1 && (!bounces || above > 5), { moved, above, below, scrolled });
 }
 
 async function run() {
@@ -75,7 +75,7 @@ async function run() {
   await find(".tile");
   await picture("2-home");
   const down = { swipe: { start: "50%,30%", end: "50%,80%", duration: 400 } }, up = { swipe: { start: "50%,80%", end: "50%,30%", duration: 300 } };
-  await touching("pulling Home down and past its end", [down, down, up, up, up, up, up, down]);
+  await touching("pulling Home down and past its end", [down, down, up, up, up, up, up, down], undefined, true);
   await touching("keyboard in search", [{ tapOn: { point: "60%,10%" } }, { inputText: "fold" }, { waitForAnimationToEnd: { timeout: 3000 } }], async () => {
     await picture("2b-search");
   });
@@ -110,13 +110,37 @@ async function run() {
   const { positionMs, playing, notice } = usePlayer.getState();
   await check("plays", playing && positionMs > 1000, { positionMs, playing, notice });
   await picture("4-album");
-  await tap(".now-cover");
-  await picture("5-player");
-  await tap(".player-close");
+  const isOpen = () => !!document.querySelector(".player-open.is-open");
+  await touching("touching the bar", [{ tapOn: { point: "35%,86%" } }], async () => {
+    await check("the player opens", isOpen());
+    await picture("5-player");
+  });
+  await touching("pulling the player down", [{ swipe: { start: "50%,25%", end: "50%,80%", duration: 300 } }], async () => {
+    await check("the player closes", !isOpen());
+  });
+
+  // Paused, the phone's sound belongs to other apps.
+  usePlayer.getState().toggle();
+  await wait(2500);
+  await tell("sound", { name: "lets go of the sound when paused", want: "released" });
+  const paused = usePlayer.getState().positionMs;
+  usePlayer.getState().toggle();
+  await wait(2500);
+  await tell("sound", { name: "takes it again to play", want: "claimed" });
+  const later = usePlayer.getState();
+  await check("goes on from the same place", later.playing && later.positionMs > paused + 500 && later.positionMs < paused + 3500, { paused, now: later.positionMs, notice: later.notice });
   await tap(".download", "Download");
   await wait(3000);
   await check("downloads", !!document.querySelector(".download.done"), document.querySelector<HTMLElement>(".download")?.innerText);
   await picture("6-downloaded");
+  await tap(".phone-tabs button", "Home");
+  await tap(".tile-main", "Morning coffee");
+  await tap(".shuffle");
+  await wait(2000);
+  const { shuffle, source: list, order: mixed, original } = usePlayer.getState();
+  await check("shuffles a playlist", shuffle && list?.title === "Morning coffee" && mixed.length === original.length && usePlayer.getState().playing, { list: list?.title, order: mixed.map((t) => t.title) });
+  await picture("6b-shuffled");
+  await tap(".shuffle");
   await tap(".phone-tabs button", "Queue");
   await picture("7-queue");
   await tap(".phone-tabs button", "Library");

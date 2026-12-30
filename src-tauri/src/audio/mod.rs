@@ -4,6 +4,8 @@
 
 mod decode;
 mod output;
+#[cfg(target_os = "ios")]
+mod session;
 mod source;
 
 use std::{
@@ -95,7 +97,10 @@ impl Player {
             next: None,
             token: 0,
             idle_since: None,
+            resume: false,
         };
+        #[cfg(target_os = "ios")]
+        session::watch(shared.clone());
         thread::Builder::new().name("audio".into()).spawn(move || engine.run()).expect("no audio thread");
         let watched = shared.clone();
         thread::Builder::new().name("audio-news".into()).spawn(move || report(app, watched)).expect("no audio thread");
@@ -252,6 +257,8 @@ struct Engine {
     next: Option<Upcoming>,
     token: u64,
     idle_since: Option<Instant>,
+    /// Music was playing when a call or another app took over.
+    resume: bool,
 }
 
 impl Engine {
@@ -275,6 +282,7 @@ impl Engine {
                 self.current = None;
                 self.converter = None;
                 self.shared.clear();
+                self.idle_since = None;
                 if !self.ensure_output() {
                     let _ = self.app.emit("audio", News::Failed { id: song.id, reason: "device" });
                 }
@@ -286,6 +294,7 @@ impl Engine {
             Command::Opened { token, result } => self.opened(token, result),
             Command::Wake => {
                 self.idle_since = None;
+                self.resume = false;
                 if self.ensure_output() {
                     if let Some(output) = &self.output {
                         output.wake();
@@ -313,7 +322,17 @@ impl Engine {
 
     fn ensure_output(&mut self) -> bool {
         if self.output.is_none() {
+            let (rate, place) = {
+                let mut queue = self.shared.queue();
+                (queue.rate, queue.position_ms())
+            };
             self.output = Output::open(&self.shared);
+            // What's queued was made for the old device. Make it again for this one.
+            if let (Some(output), Some((mark, ms))) = (&self.output, place) {
+                if output.rate != rate {
+                    self.seek(mark.seq, ms);
+                }
+            }
         }
         self.output.is_some()
     }
@@ -544,13 +563,28 @@ impl Engine {
         }
     }
 
-    /// Moves to the new default device if ours was unplugged, and lets the
-    /// sound card sleep during a long pause.
+    /// Moves to the new default device if ours was unplugged, and lets go of the
+    /// sound card during a pause.
     fn watch_output(&mut self) {
+        let phone = cfg!(target_os = "ios");
         if self.shared.unplugged.swap(false, Ordering::Relaxed) && self.shared.playing.swap(false, Ordering::Relaxed) {
             let _ = self.app.emit("player-command", "pause");
         }
-        if self.shared.lost.swap(false, Ordering::Relaxed) {
+        if self.shared.interrupted.swap(false, Ordering::Relaxed) && self.shared.playing.swap(false, Ordering::Relaxed) {
+            self.resume = true;
+            let _ = self.app.emit("player-command", "pause");
+        }
+        if self.shared.returned.swap(false, Ordering::Relaxed) && std::mem::take(&mut self.resume) {
+            // From here rather than the page, which may be asleep after a long call.
+            self.shared.playing.store(true, Ordering::Relaxed);
+            let _ = self.commands.send(Command::Wake);
+            let _ = self.app.emit("player-command", "play");
+        }
+        let playing = self.shared.playing.load(Ordering::Relaxed);
+        // On a phone, a change of device while paused is another app at work, such
+        // as one that opened the microphone. Leave it alone. Playing sorts it out.
+        if self.shared.lost.load(Ordering::Relaxed) && (playing || !phone) {
+            self.shared.lost.store(false, Ordering::Relaxed);
             self.output = None;
             let place = self.shared.queue().position_ms();
             if self.ensure_output() {
@@ -562,15 +596,30 @@ impl Engine {
                 let _ = self.app.emit("audio", News::Failed { id: mark.id, reason: "device" });
             }
         }
-        if self.shared.playing.load(Ordering::Relaxed) {
+        if playing {
             self.idle_since = None;
-        } else if self.idle_since.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(10) {
-            if let Some(output) = &self.output {
-                output.rest();
-            }
-            // Not again until something has played.
-            self.idle_since = Some(Instant::now() + Duration::from_secs(86_400));
+            return;
         }
+        // Long enough to fade out, and for a quick pause to cost nothing.
+        let patience = Duration::from_millis(if phone { 800 } else { 10_000 });
+        if self.output.is_none() || self.idle_since.get_or_insert_with(Instant::now).elapsed() <= patience {
+            return;
+        }
+        if let Some(output) = &self.output {
+            output.rest();
+        }
+        #[cfg(target_os = "ios")]
+        {
+            self.output = None;
+            self.shared.lost.store(false, Ordering::Relaxed);
+            // Whoever interrupted has it already. Giving it up again would mean never
+            // hearing that they're done.
+            if !self.resume {
+                session::release();
+            }
+        }
+        // Not again until something has played.
+        self.idle_since = Some(Instant::now() + Duration::from_secs(86_400));
     }
 }
 

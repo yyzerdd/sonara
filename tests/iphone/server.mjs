@@ -1,7 +1,7 @@
 // A small stand-in for Jellyfin, with made-up music. Also takes the pictures for
 // tour.ts, which runs inside the app. Prints everything the app does.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
@@ -64,6 +64,11 @@ const wait = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000)
 const tour = {
   picture({ name }) { phone("io", "booted", "screenshot", `screenshots/${name}.png`); say("picture", name); },
   check({ name, ok, detail }) { if (!ok) failed++; say(ok ? "PASS" : "FAIL", name, JSON.stringify(detail ?? "")); },
+  /** The last thing audio/session.rs did. */
+  sound({ name, want }) {
+    const lines = readFileSync("app.log", "utf8").split("\n").filter((line) => line.startsWith("sound "));
+    this.check({ name, ok: lines.at(-1) === `sound ${want} true`, detail: lines.slice(-4) });
+  },
   slow({ ms }) { slow = ms; },
   /** Real fingers, by way of Maestro. */
   touch({ steps }) {

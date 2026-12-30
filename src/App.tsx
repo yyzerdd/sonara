@@ -58,13 +58,13 @@ function Main() {
   const account = useSession((s) => s.server?.userId ?? "demo");
   // Typing in search stays on one page, so it doesn't rebuild the scroller.
   const page = route.name === "search" ? "search" : JSON.stringify(route);
-  const still = route.name === "library" || route.name === "settings";
   const { data, error } = useLoad(
     `${JSON.stringify(route)} ${tries} ${saved} ${away} ${here}`, () => render(route),
     { place: `${page} ${account} ${away}`, keep: route.name !== "search", delay: searching ? 200 : 0 },
   );
   const scroller = useRef<HTMLElement>(null);
   const returning = useNav((s) => s.returning);
+  const enter = returning ? "enter-pop" : "id" in route ? "enter-push" : route.name === "search" ? "" : "enter-tab";
   // Going back lands where you left off. Anything else starts at the top.
   useLayoutEffect(() => {
     const el = scroller.current!;
@@ -72,13 +72,13 @@ function Main() {
   }, [page]);
   return (
     <main className="main scroll" key={page} ref={scroller} onScroll={(e) => e.target === e.currentTarget && places.set(page, e.currentTarget.scrollTop)}>
-      {still ? (
-        route.name === "library" ? <Sidebar page /> : <Settings />
+      {route.name === "library" ? <Sidebar page /> : <div className={`sheet ${enter}`}>{route.name === "settings" ? (
+        <Settings />
       ) : error !== undefined ? (
         <div className="page search-page"><h2>This page didn't load</h2><p className="note">{error}</p><button className="button" onClick={() => setTries((n) => n + 1)}>Try again</button></div>
       ) : (
         data ?? <Skeleton route={route} />
-      )}
+      )}</div>}
     </main>
   );
 }

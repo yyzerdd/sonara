@@ -3,6 +3,7 @@ import { Card, Tile } from "../components/Card";
 import { Contours } from "../components/Contours";
 import type { HomeFeed } from "../media/types";
 import { useSession } from "../server/session";
+import { pageTop } from "../components/pageTop";
 import { hash } from "../random";
 
 export function greeting() {
@@ -16,7 +17,7 @@ export function Home({ feed }: { feed: HomeFeed }) {
   const away = useSession((s) => s.away);
   return (
     <>
-      <section className="home-top">
+      <section className="home-top" ref={pageTop("#251d43")}>
         <Contours seed={hash("home")} feature={330} />
         <h1>{greeting()}</h1>
         {away && <p className="home-note">You're offline, so this is what's on your {device}. The rest comes back by itself.</p>}

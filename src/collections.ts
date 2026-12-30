@@ -31,6 +31,24 @@ export async function playCollection(item: CollectionSummary) {
   player.playFrom(await tracksOf(item), null, { key, title: item.title });
 }
 
+/** Plays it in random order. If it's already on, only the order changes. */
+export async function shuffleCollection(item: CollectionSummary) {
+  const player = usePlayer.getState();
+  const key = collectionKey(item);
+  if (player.source?.key === key && player.current) {
+    player.toggleShuffle();
+    // Asking for a shuffle means wanting to hear it.
+    if (!player.shuffle && !player.playing) player.toggle();
+    return;
+  }
+  const tracks = await tracksOf(item);
+  usePlayer.setState({ shuffle: true });
+  usePlayer.getState().playFrom(tracks, null, { key, title: item.title });
+}
+
+export const useIsShuffled = (item: { type: string; id: string }) =>
+  usePlayer((s) => s.shuffle && s.source?.key === collectionKey(item));
+
 export const useIsPlaying = (item: { type: string; id: string }) =>
   usePlayer((s) => s.playing && s.source?.key === collectionKey(item));
 
