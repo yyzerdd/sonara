@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PhoneTabs, usePhone } from "./components/Phone";
 import { PlayerBar } from "./components/PlayerBar";
 import { QueuePanel } from "./components/QueuePanel";
+import { AppSkeleton, Skeleton } from "./components/Skeleton";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { useLikes } from "./likes";
@@ -16,16 +17,15 @@ import { AlbumView, ArtistView, PlaylistView } from "./views/Collection";
 import { Home } from "./views/Home";
 import { Search } from "./views/Search";
 import { Settings } from "./views/Settings";
-import { Offline, SignIn, Starting } from "./views/SignIn";
+import { Offline, SignIn } from "./views/SignIn";
 
 async function render(route: Route): Promise<ReactNode> {
   switch (route.name) {
     case "home":
       return <Home feed={await provider.getHome()} />;
     case "library":
-      return <Sidebar page />;
     case "settings":
-      return <Settings />;
+      return null;
     case "album": {
       const album = await provider.getAlbum(route.id);
       if (!useSession.getState().away) refresh(album);
@@ -55,19 +55,36 @@ function Main() {
   const away = useSession((s) => s.away);
   // Downloads fills up as songs arrive.
   const here = useDownloads((s) => (away || (route.name === "playlist" && route.id === DOWNLOADS_ID) ? s.count : 0));
-  const { data, error } = useLoad(`${JSON.stringify(route)} ${tries} ${saved} ${away} ${here}`, () => render(route), searching ? 200 : 0);
-  // A new page starts at the top, but typing in search doesn't rebuild the scroller.
+  const account = useSession((s) => s.server?.userId ?? "demo");
+  // Typing in search stays on one page, so it doesn't rebuild the scroller.
   const page = route.name === "search" ? "search" : JSON.stringify(route);
+  const { data, error } = useLoad(
+    `${JSON.stringify(route)} ${tries} ${saved} ${away} ${here}`, () => render(route),
+    { place: `${page} ${account} ${away}`, keep: route.name !== "search", delay: searching ? 200 : 0 },
+  );
+  const scroller = useRef<HTMLElement>(null);
+  const returning = useNav((s) => s.returning);
+  const enter = returning ? "enter-pop" : "id" in route ? "enter-push" : route.name === "search" ? "" : "enter-tab";
+  // Going back lands where you left off. Anything else starts at the top.
+  useLayoutEffect(() => {
+    const el = scroller.current!;
+    el.scrollTop = returning ? (places.get(page) ?? 0) : 0;
+  }, [page]);
   return (
-    <main className="main scroll" key={page}>
-      {error ? (
+    <main className="main scroll" key={page} ref={scroller} onScroll={(e) => e.target === e.currentTarget && places.set(page, e.currentTarget.scrollTop)}>
+      {route.name === "library" ? <Sidebar page /> : <div className={`sheet ${enter}`}>{route.name === "settings" ? (
+        <Settings />
+      ) : error !== undefined ? (
         <div className="page search-page"><h2>This page didn't load</h2><p className="note">{error}</p><button className="button" onClick={() => setTries((n) => n + 1)}>Try again</button></div>
       ) : (
-        data
-      )}
+        data ?? <Skeleton route={route} />
+      )}</div>}
     </main>
   );
 }
+
+/** How far down each page was. */
+const places = new Map<string, number>();
 
 /** Whether a space would be typed. An empty search has no use for one. */
 const typing = (target: EventTarget | null) =>
@@ -127,11 +144,13 @@ export function App() {
   const account = useSession((s) => (s.server ? `${s.server.id} ${s.server.userId}` : "demo"));
   useEffect(() => void resume(), []);
   useEffect(watchNetwork, []);
+  const returning = useSession((s) => s.server !== null);
+  if (status === "starting") return returning ? <AppSkeleton /> : null;
   if (status === "ready") return <Shell key={account} />;
   return (
     <div className="app app-gate">
       <TitleBar plain />
-      {status === "starting" ? <Starting /> : status === "offline" ? <Offline /> : <SignIn />}
+      {status === "offline" ? <Offline /> : <SignIn />}
     </div>
   );
 }

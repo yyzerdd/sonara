@@ -64,10 +64,10 @@ export function SignIn() {
         )}
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); void run(() => signIn(server, username.trim(), password)); }}>
           <label>Username
-            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" spellCheck={false} autoFocus required />
+            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus required />
           </label>
           <label>Password
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" enterKeyHint="go" />
           </label>
           {problem}
           <div className="gate-actions">
@@ -85,7 +85,7 @@ export function SignIn() {
       <p className="gate-lead">{notice ?? "Enter the address you use to open Jellyfin."}</p>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void connect(address); }}>
         <label>Server address
-          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="music.example.com" spellCheck={false} autoCapitalize="off" autoFocus required />
+          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="music.example.com" spellCheck={false} autoCapitalize="none" autoCorrect="off" inputMode="url" enterKeyHint="go" autoFocus required />
         </label>
         {problem}
         <div className="gate-actions">
@@ -129,6 +129,3 @@ export function Offline() {
   );
 }
 
-export function Starting() {
-  return <Gate><p className="gate-lead" role="status">Connecting…</p></Gate>;
-}

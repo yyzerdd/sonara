@@ -1,3 +1,4 @@
+import { device } from "../platform";
 import { create } from "zustand";
 import { DemoProvider } from "../media/demo";
 import { probe, signIn as jellyfinSignIn, tooOld } from "../media/jellyfin/api";
@@ -180,7 +181,7 @@ export async function resume() {
     const notice = error instanceof NetworkError
       ? error.message
       : isTauri()
-        ? "Sonara couldn't read your saved sign-in from this computer's keychain."
+        ? `Sonara couldn't read your saved sign-in from this ${device}'s keychain.`
         : "Something went wrong while starting. Reload the page to try again.";
     useSession.setState({ status: "offline", notice });
   }
@@ -219,7 +220,7 @@ export async function findServer(input: string): Promise<ServerInfo> {
   }
   throw new Error(
     certificate
-      ? "A server answered, but its security certificate isn't trusted by this computer."
+      ? `A server answered, but its security certificate isn't trusted by this ${device}.`
       : isTauri()
         ? "No Jellyfin server answered there. Check the address, and that the server is on."
         : "No Jellyfin server answered there. Check the address, and that it starts with https. In a browser, plain http servers don't work.",

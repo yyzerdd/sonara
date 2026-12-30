@@ -1,3 +1,4 @@
+import { device, isDesktopApp, isMobileApp, openSongMenu } from "../platform";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { version } from "../../package.json";
 import { RemoveButton } from "../components/DownloadButton";
@@ -21,7 +22,7 @@ function Switch({ label, note, on, onChange }: { label: string; note: string; on
 
 function Discord() {
   const on = useSettings((s) => s.discord);
-  const { data: available } = useLoad("discord", async () => isTauri() && (await invoke<boolean>("discord_available")));
+  const { data: available } = useLoad("discord", async () => isDesktopApp && (await invoke<boolean>("discord_available")));
   if (!available) return null;
   return (
     <section>
@@ -41,11 +42,11 @@ function Downloads() {
   return (
     <section>
       <h2>Downloads</h2>
-      {here > 0 && <p className="note strong">{count(here, "song")} on this computer, {size(bytes)}</p>}
+      {here > 0 && <p className="note strong">{count(here, "song")} on this {device}, {size(bytes)}</p>}
       {waiting > 0 && allowed && <p className="note">{count(waiting, "song")} left to download{away ? ", once your server is back" : ""}.</p>}
       <p className="note">
         {allowed
-          ? "Downloaded music plays without a connection. Use the Download button on an album or playlist, or right-click a song. Downloaded playlists stay up to date by themselves."
+          ? `Downloaded music plays without a connection. Use the Download button on an album or playlist, or ${openSongMenu}. Downloaded playlists stay up to date by themselves.`
           : "This account isn't allowed to download from this server. Whoever runs the server can change that in Jellyfin's user settings."}
       </p>
       {problem && <p className="warning">{problem}</p>}
@@ -79,7 +80,7 @@ function Account() {
       {!kept && (
         <p className="warning">
           {isTauri()
-            ? "This computer's keychain didn't save your sign-in, so Sonara will ask again next time. On Linux, check that KWallet or GNOME Keyring is running."
+            ? `This ${device}'s keychain didn't save your sign-in, so Sonara will ask again next time.${isMobileApp ? "" : " On Linux, check that KWallet or GNOME Keyring is running."}`
             : "This browser didn't save your sign-in, so Sonara will ask again next time. Private windows often do this."}
         </p>
       )}
@@ -88,7 +89,7 @@ function Account() {
           Your sign-in is stored only in this browser. On a shared computer, sign out when you're done.
         </p>
       )}
-      {downloads > 0 && <p className="note">Signing out leaves your downloads on this computer for when you sign in again. To free the space, remove them first.</p>}
+      {downloads > 0 && <p className="note">Signing out leaves your downloads on this {device} for when you sign in again. To free the space, remove them first.</p>}
       <button className="quiet" onClick={() => void signOut()}>Sign out</button>
     </section>
   );

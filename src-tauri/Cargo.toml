@@ -16,24 +16,32 @@ tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 percent-encoding = "2"
-discord-rich-presence = "1.2"
 souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
-tauri-plugin-single-instance = "2"
-tauri-plugin-window-state = "2"
 cpal = "0.18"
 audioadapter-buffers = "5"
 tokio = { version = "1", features = ["time"] }
 rubato = "5"
 symphonia = { version = "0.6.1", default-features = false, features = ["flac", "mp3", "aac", "alac", "isomp4", "ogg", "vorbis", "wav", "aiff", "pcm", "adpcm", "id3v2", "opt-simd"] }
-keyring = { version = "3.6", default-features = false, features = ["windows-native", "async-secret-service", "tokio", "crypto-rust"] }
+keyring = { version = "3.6", default-features = false, features = ["windows-native", "apple-native", "async-secret-service", "tokio", "crypto-rust"] }
+
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+discord-rich-presence = "1.2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSNotification", "NSOperation", "NSDictionary", "NSString", "NSGeometry", "objc2-core-foundation"] }
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionTypes"] }
 
 # Windows' own TLS there, so nothing extra has to be installed to build.
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy"] }
-reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "json", "system-proxy"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "json", "gzip", "system-proxy"] }
 
 [target.'cfg(not(windows))'.dependencies]
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "json", "system-proxy"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "json", "gzip", "system-proxy"] }
 
 # Decoding is far too slow without optimization, even while developing.
 [profile.dev.package.symphonia]

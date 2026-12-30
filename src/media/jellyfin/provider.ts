@@ -95,6 +95,8 @@ function unique<T extends { id: string }>(items: T[]): T[] {
 export class JellyfinProvider implements MediaProvider {
   private albumCache: { at: number; list: Promise<AlbumSummary[]> } | null = null;
 
+  private picked: Promise<AlbumSummary[]> | null = null;
+
   constructor(
     readonly serverName: string,
     private readonly connection: Connection,
@@ -126,12 +128,11 @@ export class JellyfinProvider implements MediaProvider {
 
   /** Reads a list of any length without asking for it all at once. */
   private async all(path: string, query: Query): Promise<Item[]> {
-    const list: Item[] = [];
-    for (;;) {
-      const { items, total } = await this.page(path, { ...query, startIndex: list.length, limit: PAGE });
-      list.push(...items);
-      if (!items.length || list.length >= total) return list;
-    }
+    const first = await this.page(path, { ...query, startIndex: 0, limit: PAGE });
+    const starts: number[] = [];
+    for (let at = PAGE; at < first.total; at += PAGE) starts.push(at);
+    const rest = await Promise.all(starts.map((startIndex) => this.page(path, { ...query, startIndex, limit: PAGE })));
+    return [first, ...rest].flatMap((part) => part.items);
   }
 
   private items(type: string, query: Query): Promise<Item[]> {
@@ -166,13 +167,20 @@ export class JellyfinProvider implements MediaProvider {
     ];
   }
 
+  /** Picked once per run. A shelf that reshuffles while you look at it is no help. */
+  private surprise(): Promise<AlbumSummary[]> {
+    this.picked ??= this.items("MusicAlbum", { sortBy: "Random", limit: 12 }).then((list) => list.map(toAlbum));
+    this.picked.catch(() => (this.picked = null));
+    return this.picked;
+  }
+
   async getHome(): Promise<HomeFeed> {
     const [playlists, recent, added, often, surprise] = await Promise.all([
       this.playlists(),
       this.items("Audio", { sortBy: "DatePlayed", sortOrder: "Descending", filters: "IsPlayed", limit: 60 }),
       this.items("MusicAlbum", { sortBy: "DateCreated", sortOrder: "Descending", limit: 12 }).then((l) => l.map(toAlbum)),
       this.items("Audio", { sortBy: "PlayCount", sortOrder: "Descending", filters: "IsPlayed", limit: 100 }),
-      this.items("MusicAlbum", { sortBy: "Random", limit: 12 }).then((l) => l.map(toAlbum)),
+      this.surprise(),
     ]);
     const lately = unique(
       recent.map(toTrack).filter((t) => t.albumId).map((t): AlbumSummary => ({

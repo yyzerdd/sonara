@@ -1,0 +1,110 @@
+name: iPhone
+
+# Builds an unsigned IPA for sideloading, and tries the app in Apple's simulator.
+on:
+  push:
+    branches: [iphone]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup target add aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: device
+          cache-on-failure: true
+      - run: npm ci
+      - &project
+        name: Make the Xcode project
+        run: |
+          npx tauri ios init --ci
+          cp src-tauri/icons/ios/*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
+      - run: npx tauri ios build --no-sign
+      - name: Collect the IPA
+        run: |
+          mkdir -p out
+          cp "$(find src-tauri/gen/apple/build -name '*.ipa' | head -1)" out/Sonara.ipa
+          unzip -l out/Sonara.ipa | head -30
+          unzip -q out/Sonara.ipa -d look
+          plutil -p look/Payload/*.app/Info.plist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sonara-iPhone
+          path: out/Sonara.ipa
+
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup target add aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: simulator
+          cache-on-failure: true
+      - run: npm ci
+      - *project
+      - name: Build
+        run: npx tauri ios build --debug --target aarch64-sim --config '{"build":{"beforeBuildCommand":"npx tsc --noEmit && npx vite build --mode tour"}}'
+      - name: Get Maestro, which can touch the screen
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+      - name: Try it
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: "1"
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000"
+        run: |
+          APP="$(find src-tauri/gen/apple/build -name '*.app' -type d | head -1)"
+          echo "$APP"
+          UDID="$(xcrun simctl list devices available --json | node -e '
+            const { devices } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const phones = Object.entries(devices).filter(([os]) => os.includes("iOS")).flatMap(([os, list]) => list.map((d) => ({ os, ...d }))).filter((d) => /^iPhone \d+( Pro)?$/.test(d.name));
+            console.error(phones.at(-1)); console.log(phones.at(-1).udid);
+          ')"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install booted "$APP"
+          # The first start is slow. Get it over with.
+          printf 'appId: com.apple.Preferences\n---\n- launchApp\n' > warm.yaml
+          maestro test warm.yaml || true
+          node tests/iphone/server.mjs & SERVER=$!
+          sleep 1
+          curl -s --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8096/System/Info/Public
+          sleep 1
+          xcrun simctl launch --stdout="$PWD/app.log" --stderr="$PWD/app.log" booted app.sonara.ios
+          STATUS=0; wait $SERVER || STATUS=$?
+          echo "--- app output"; tail -80 app.log || true
+          find ~/Library/Logs/DiagnosticReports -name '*onara*' -exec head -c 6000 {} \; || true
+          for f in screenshots/*.png; do
+            sips -Z 900 -s format jpeg -s formatOptions 55 "$f" --out small.jpg > /dev/null
+            echo "PICTURE $(basename "$f" .png) $(base64 -i small.jpg | tr -d '\n')"
+          done
+          exit $STATUS
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: iphone-screenshots
+          path: screenshots

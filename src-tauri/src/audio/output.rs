@@ -137,6 +137,12 @@ pub struct Shared {
     pub volume: AtomicU32,
     /// The device is gone and the stream has to be built again.
     pub lost: AtomicBool,
+    /// Headphones came off on a phone. Music should stop, not move to the speaker.
+    pub unplugged: AtomicBool,
+    /// A call or another app took over the sound of the phone.
+    pub interrupted: AtomicBool,
+    /// It gave the sound back, and says music may go on.
+    pub returned: AtomicBool,
 }
 
 impl Shared {
@@ -157,6 +163,8 @@ pub struct Output {
 
 impl Output {
     pub fn open(shared: &Arc<Shared>) -> Option<Self> {
+        #[cfg(target_os = "ios")]
+        super::session::claim();
         let device = cpal::default_host().default_output_device()?;
         let supported = device.default_output_config().ok()?;
         let format = supported.sample_format();
@@ -182,6 +190,8 @@ impl Output {
     }
 
     pub fn wake(&self) {
+        #[cfg(target_os = "ios")]
+        super::session::claim();
         let _ = self.stream.play();
     }
 }
@@ -236,6 +246,9 @@ where
                 }
             },
             move |error| {
+                if cfg!(target_os = "ios") && error.kind() == ErrorKind::DeviceChanged {
+                    watcher.unplugged.store(true, Ordering::Relaxed);
+                }
                 if matches!(error.kind(), ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated) {
                     watcher.lost.store(true, Ordering::Relaxed);
                 }

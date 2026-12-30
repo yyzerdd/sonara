@@ -168,7 +168,8 @@ async fn fetch(
         if stop.load(Ordering::Relaxed) {
             return Err("cancelled");
         }
-        let mut request = http.0.get(url);
+        // Compressing music saves nothing and hides how much is left.
+        let mut request = http.0.get(url).header(header::ACCEPT_ENCODING, "identity");
         if let Some(value) = authorization {
             request = request.header(header::AUTHORIZATION, value);
         }
