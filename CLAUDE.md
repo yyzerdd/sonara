@@ -86,6 +86,10 @@ Tauri 2 (Rust shell) with React and TypeScript. Zustand for state, plain CSS.
 - It then opens the app in Apple's simulator. `src/tour.ts` finds its way around and
   `tests/iphone/server.mjs` plays the server. The pictures are in the job's log too.
 - `src/platform.ts` tells phone and desktop apart. `usePhone` is only about width.
+- Only hold the sound session while music plays (`audio/session.rs`). Holding it, or
+  taking it back while paused, keeps other apps from using the microphone.
+- The top bar and player never move. Lists bounce (`overscroll-behavior: contain`).
+- `:hover` rules go inside `@media (hover: hover)`, or they stick after a tap.
 - No Discord, tray, updater or window buttons. Volume is the phone's own.
 - Finding servers on the home network needs a permission Apple rarely gives.
 

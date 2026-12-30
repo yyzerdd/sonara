@@ -6,7 +6,7 @@
 
 use std::{
     ptr::NonNull,
-    sync::{atomic::Ordering, Arc, Once},
+    sync::{atomic::Ordering, Arc, Mutex, Once},
 };
 
 use block2::RcBlock;
@@ -45,11 +45,19 @@ pub fn release() {
     note("released", result.is_ok());
 }
 
-/// Read by tests/iphone.
+static HISTORY: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Kept in test builds only, for tour.ts.
 fn note(what: &str, worked: bool) {
     if cfg!(debug_assertions) {
-        eprintln!("sound {what} {worked}");
+        HISTORY.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{what} {worked}"));
     }
+}
+
+#[cfg(debug_assertions)]
+#[tauri::command]
+pub fn sound_history() -> Vec<String> {
+    HISTORY.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Listens for calls, Siri and other apps that take over.

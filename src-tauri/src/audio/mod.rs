@@ -5,7 +5,7 @@
 mod decode;
 mod output;
 #[cfg(target_os = "ios")]
-mod session;
+pub mod session;
 mod source;
 
 use std::{

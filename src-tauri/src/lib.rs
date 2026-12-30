@@ -84,6 +84,8 @@ pub fn run() {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(all(target_os = "ios", debug_assertions))]
+            audio::session::sound_history,
             audio::audio_load,
             audio::audio_next,
             audio::audio_seek,

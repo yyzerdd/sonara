@@ -121,14 +121,24 @@ async function run() {
   });
 
   // Paused, the phone's sound belongs to other apps.
+  const sound = () => invoke<string[]>("sound_history");
+  const album = usePlayer.getState();
+  album.playFrom(album.order, 0, album.source!);
+  await wait(3000);
   usePlayer.getState().toggle();
   await wait(2500);
-  await tell("sound", { name: "lets go of the sound when paused", want: "released" });
   const paused = usePlayer.getState().positionMs;
+  const quiet = await sound();
+  await check("lets go of the sound when paused", !usePlayer.getState().playing && quiet.at(-1) === "released true", quiet);
+  // Another app comes and goes meanwhile. Sonara must not take the sound back.
+  await tell("leave", { seconds: 6 });
+  await wait(12000);
+  const after = await sound();
+  await check("leaves it alone while paused", after.length === quiet.length, after);
   usePlayer.getState().toggle();
   await wait(2500);
-  await tell("sound", { name: "takes it again to play", want: "claimed" });
-  const later = usePlayer.getState();
+  const again = await sound(), later = usePlayer.getState();
+  await check("takes it again to play", again.at(-1) === "claimed true", again);
   await check("goes on from the same place", later.playing && later.positionMs > paused + 500 && later.positionMs < paused + 3500, { paused, now: later.positionMs, notice: later.notice });
   await tap(".download", "Download");
   await wait(3000);
