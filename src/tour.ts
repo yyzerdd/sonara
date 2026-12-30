@@ -63,6 +63,7 @@ async function run() {
   });
   await picture("1-sign-in");
   await touching("keyboard on the sign-in page", [{ tapOn: { point: "50%,39%" } }, { waitForAnimationToEnd: { timeout: 3000 } }], async () => {
+    for (let i = 0; i < 100 && !document.documentElement.style.getPropertyValue("--keyboard"); i++) await wait(100);
     await picture("1b-keyboard");
     const keyboard = document.documentElement.style.getPropertyValue("--keyboard");
     await check("keyboard is open", document.activeElement instanceof HTMLInputElement && parseFloat(keyboard) > 100, { keyboard, focus: document.activeElement?.tagName });
@@ -72,7 +73,7 @@ async function run() {
   type(await find("input[autocomplete=username]"), "jack");
   type(await find("input[type=password]"), "x");
   await tap(".button", "Sign in");
-  await find(".tile");
+  await find(".tile-main");
   await picture("2-home");
   const down = { swipe: { start: "50%,30%", end: "50%,80%", duration: 400 } }, up = { swipe: { start: "50%,80%", end: "50%,30%", duration: 300 } };
   await touching("pulling Home down and past its end", [down, down, up, up, up, up, up, down], undefined, true);
