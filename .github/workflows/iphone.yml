@@ -76,6 +76,7 @@ jobs:
       - name: Try it
         env:
           MAESTRO_CLI_NO_ANALYTICS: "1"
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000"
         run: |
           APP="$(find src-tauri/gen/apple/build -name '*.app' -type d | head -1)"
           echo "$APP"
@@ -86,6 +87,9 @@ jobs:
           ')"
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install booted "$APP"
+          # The first start is slow. Get it over with.
+          printf 'appId: com.apple.Preferences\n---\n- launchApp\n' > warm.yaml
+          maestro test warm.yaml || true
           node tests/iphone/server.mjs & SERVER=$!
           sleep 1
           curl -s --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8096/System/Info/Public

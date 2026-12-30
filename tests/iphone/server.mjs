@@ -1,6 +1,7 @@
 // A small stand-in for Jellyfin, with made-up music. Also takes the pictures for
 // tour.ts, which runs inside the app. Prints everything the app does.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
@@ -71,10 +72,10 @@ const tour = {
   },
   slow({ ms }) { slow = ms; },
   /** Real fingers, by way of Maestro. */
-  touch({ steps }) {
+  async touch({ steps }) {
     writeFileSync("touch.yaml", `appId: ${APP}\n---\n${steps.map((step) => `- ${JSON.stringify(step)}\n`).join("")}`);
     try {
-      execFileSync("maestro", ["test", "touch.yaml"], { encoding: "utf8", timeout: 170_000, stdio: ["ignore", "pipe", "pipe"] });
+      await promisify(execFile)("maestro", ["test", "touch.yaml"], { timeout: 380_000 });
       say("touched");
     } catch (error) {
       say("maestro failed:", String(error.stdout ?? "").slice(-1500), String(error.stderr ?? error).slice(-600));
@@ -110,7 +111,7 @@ createServer(async (req, res) => {
   };
   const list = (items) => json({ Items: items.slice(Number(q.startIndex ?? 0), Number(q.startIndex ?? 0) + Number(q.limit ?? 1e9)), TotalRecordCount: items.length });
 
-  if (path.startsWith("/Tour/")) { tour[path.slice(6)](JSON.parse(body)); return json({}); }
+  if (path.startsWith("/Tour/")) { await tour[path.slice(6)](JSON.parse(body)); return json({}); }
   if (path === "/System/Info/Public") return json({ Id: id("server"), ServerName: "Attic server", Version: "12.4.0" });
   if (path === "/Users/AuthenticateByName") { say("sign in from", decodeURIComponent(req.headers.authorization)); return json({ AccessToken: "token", User: { Id: id("user"), Name: "jack" } }); }
   const [, kind, key] = path.split("/");

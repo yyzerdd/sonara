@@ -10,7 +10,7 @@ const SERVER = "http://127.0.0.1:8096";
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const tell = (what: string, body: object = {}) =>
-  invoke("http_request", { method: "POST", url: `${SERVER}/Tour/${what}`, body, timeoutMs: 200000 });
+  invoke("http_request", { method: "POST", url: `${SERVER}/Tour/${what}`, body, timeoutMs: 400000 });
 const check = (name: string, ok: boolean, detail?: unknown) => tell("check", { name, ok, detail });
 
 async function find(selector: string, text = ""): Promise<HTMLElement> {
